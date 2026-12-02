@@ -277,16 +277,21 @@ watch.start 隔离扫描耗时，不是完整命令的端到端耗时。总扫�
 ## 功能模块按需加载
 
 在上面的 watcher 延迟扫描版本上，继续只移动现有入口、删除重复注册；没有增加通用
-loader、代理模块或全局初始化状态。启动保留 7 个模块（含 `vimoi` 本身）：配置、CLI
+loader、代理模块或全局初始化状态。当时启动保留 7 个模块（含 `vimoi` 本身）：配置、CLI
 固定路径/缓存所有者、文件名规则、工具、文件类型入口、buffer 入口和命令/API 入口。
 CLI 仍统一持有固定路径与缓存，不为了省下这部分很小的模块解析再拆配置层。
 
 - 文件类型注册只走原生 `ftdetect/vimoi.lua`。其后缀/chezmoi 路径预筛选覆盖现有模板
   规则，最终判断仍由 core/source 提供；删除 editor/filetype 中重复的注册表和
   vim.filetype.add，避免 setup 提前加载 Neovim filetype 大表。
+- `injection.lua` 独占自定义 query directive 的注册。原生 `plugin/vimoi.lua` 提前
+  require 这个轻量模块，使 Markdown 的 gotmpl 代码块在 setup/任何 gotmpl FileType
+  之前也能解析。未配置宿主语言时直接返回，不加载配置、高亮或渲染。
 - detect 只返回类型和 on_detect，不因文件名匹配初始化高亮。原生 on_detect 在
-  FileType 前执行 highlight.setup，保证更早注册的用户 FileType 回调也能解析注入
-  query。高亮初始化复用 once，首次使用前已定义的用户颜色不被默认值覆盖。
+  FileType 前执行 highlight.setup，复用同一个 injection 模块，也覆盖原生 plugin
+  启动完成前显式配置模板的场景。高亮初始化复用 once，首次使用前已定义的用户颜色
+  不被默认值覆盖。`tests/markdown_injection.lua` 覆盖普通 Markdown 首次打开，以及
+  gotmpl → Markdown → Lua / markdown_inline 的嵌套注入。
 - lazyload 的同一个 attach_template 同时处理 FileType 和 setup 前已存在的 gotmpl
   buffer，不重放事件。仅在自动诊断或 rendered 高亮开启时加载 render；显式 diff/
   preview 等入口继续自己 require 所需模块。

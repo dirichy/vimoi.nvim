@@ -71,8 +71,10 @@ and buffer integrations: >lua
 With lazy.nvim, use `lazy = false, opts = {}` so source detection and commands
 are available at startup. Native ftdetect owns filetype registration. Highlighting
 and automatic rendering load on the first gotmpl buffer; explicit operations load
-their own modules. Native on_detect initializes the injection directive before
-FileType handlers can start Tree-sitter. Setup initializes local state without invoking chezmoi
+their own modules. A lightweight native plugin entry registers the injection
+directive before Markdown can inject gotmpl, even before setup. Native on_detect
+also covers template parsers started during initialization. Setup initializes
+local state without invoking chezmoi
 or traversing the source tree for watches. Watching starts before the first CLI
 command or shared-template directory lookup; manual invalidation also starts it.
 Queries for already-open template buffers may activate watches during setup.

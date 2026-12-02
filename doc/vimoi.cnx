@@ -53,7 +53,8 @@ vimoi.nvim 提供符合 Neovim 使用习惯的 chezmoi 文件比较流程。用�
 <
 使用 lazy.nvim 时建议设置 `lazy = false, opts = {}`，在启动时注册 source 检测和命令。
 原生 ftdetect 注册文件类型；首个 gotmpl buffer 才加载高亮和自动渲染，显式操作按需
-加载各自模块。on_detect 会在 FileType 回调启动 Tree-sitter 前注册注入指令。
+加载各自模块。轻量原生 plugin 入口提前注册注入指令，使 setup 前的 Markdown
+代码块也能注入 gotmpl；on_detect 仍覆盖初始化期间就启动的模板 parser。
 setup 只初始化本地状态，不运行 chezmoi，也不为监听而遍历 source。首次执行 CLI 命令
 或查找共享模板目录时启动监听；手动清缓存同样会启动或重建监听。source/target 映射
 仅在缓存未命中时查询，包括打开 source 文件时，复用现有缓存。已有模板 buffer 的

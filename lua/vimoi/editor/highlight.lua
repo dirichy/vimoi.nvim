@@ -19,15 +19,8 @@ local function apply()
 end
 
 M.setup = require("vimoi.core.util").once(function()
-  vim.treesitter.query.add_directive("vimoi-target-language!", function(_, _, source, _, metadata)
-    if type(source) ~= "number" or not vim.api.nvim_buf_is_valid(source) then
-      return
-    end
-    local language = vim.b[source].vimoi_template_language
-    if language and language ~= "" and require("vimoi").config.highlight.mode == "injection" then
-      metadata["injection.language"] = language
-    end
-  end, { force = true })
+  -- Also covers explicit configuration before native plugin startup completes.
+  require("vimoi.injection")
 
   if vim.fn.hlexists("VimoiTemplateAction") == 0 then
     apply()
