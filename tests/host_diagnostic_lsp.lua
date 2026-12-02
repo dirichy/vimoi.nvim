@@ -30,10 +30,17 @@ vim.lsp.config("vimoi_test_host", {
         return true, 1
       end,
       notify = function(method, params)
-        if method == "textDocument/didOpen" then
-          opened[#opened + 1] = params.textDocument
+        if method == "textDocument/didOpen" or method == "textDocument/didChange" then
+          local text
+          if method == "textDocument/didOpen" then
+            opened[#opened + 1] = params.textDocument
+            text = params.textDocument.text
+          else
+            changed[#changed + 1] = params.textDocument
+            text = params.contentChanges[#params.contentChanges].text
+          end
           local row = 0
-          for line in params.textDocument.text:gmatch("([^\n]*)\n") do
+          for line in text:gmatch("([^\n]*)\n") do
             local first = line:find("host_error", 1, true)
             if first then
               local col = vim.str_utfindex(line, "utf-16", first - 1)
@@ -59,8 +66,6 @@ vim.lsp.config("vimoi_test_host", {
             end
             row = row + 1
           end
-        elseif method == "textDocument/didChange" then
-          changed[#changed + 1] = params.textDocument
         elseif method == "textDocument/didClose" then
           closed[#closed + 1] = params.textDocument.uri
         end
@@ -82,6 +87,14 @@ local buf = vim.api.nvim_create_buf(false, true)
 vim.api.nvim_set_current_buf(buf)
 vim.api.nvim_buf_set_name(buf, root .. "/config.lua.tmpl")
 util.set_buffer_text(buf, '{{ if false }}\nskipped\n{{ end }}\nlocal n = {{ "1" }}\nprint("中文", host_error)\n')
+local output_events = 0
+vim.api.nvim_create_autocmd("FileType", {
+  callback = function(args)
+    if vim.b[args.buf].vimoi_output_source == buf then
+      output_events = output_events + 1
+    end
+  end,
+})
 require("vimoi.editor.highlight").configure_template_buffer(buf, "lua")
 local namespace = vim.api.nvim_create_namespace("vimoi-host-diagnostics")
 local function wait_for(predicate)
@@ -103,11 +116,12 @@ assert(diagnostic.source == "native-test-lsp")
 assert(diagnostic.message == "[host:lua] Unknown symbol")
 
 local first_uri = opened[1].uri
+local previous_changes = #changed
 util.set_buffer_text(buf, "local n = 1\n")
 vim.api.nvim_exec_autocmds("TextChangedI", { buffer = buf })
 assert(#vim.diagnostic.get(buf, { namespace = namespace }) == 1, "pending rendering cleared visible diagnostics")
 wait_for(function()
-  return #changed >= 1
+  return #changed > previous_changes
 end)
 assert(#opened == 1 and #attached == 1 and #closed == 0, "editing replaced the output's LSP attachment")
 assert(changed[#changed].uri == first_uri)
@@ -122,7 +136,7 @@ dispatch.notification("textDocument/publishDiagnostics", {
 })
 assert(vim.diagnostic.get(buf, { namespace = namespace })[1].message == "[host:lua] current")
 -- A failed render clears projected host errors but keeps the native client
--- attached to the last output. Leaving gotmpl must still detach it.
+-- attached to the last output. Diagnostic consumers do not own native clients.
 util.set_buffer_text(buf, "{{ if")
 vim.api.nvim_exec_autocmds("TextChangedI", { buffer = buf })
 wait_for(function()
@@ -131,7 +145,8 @@ end)
 assert(#vim.lsp.get_clients({ bufnr = attached[1].buf }) == 1)
 vim.bo[buf].filetype = "text"
 assert(vim.api.nvim_buf_is_valid(attached[1].buf))
-assert(#vim.lsp.get_clients({ bufnr = attached[1].buf }) == 0)
+assert(#vim.lsp.get_clients({ bufnr = attached[1].buf }) == 1)
+assert(output_events == 1, "output initialization or diagnostic updates repeated FileType")
 vim.lsp.enable("vimoi_test_host", false)
 for _, client in ipairs(vim.lsp.get_clients({ name = "vimoi_test_host" })) do
   client:stop(true)

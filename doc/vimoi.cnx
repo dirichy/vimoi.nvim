@@ -75,6 +75,7 @@ setup 只初始化本地状态，不运行 chezmoi，也不为监听而遍历 so
         validate = true,
         debounce = 500,
       },
+      format = { gotmpl = true, host = false },
       completion = {
         enabled = true,
       },
@@ -227,6 +228,13 @@ vim.api.nvim_get_namespaces()["vimoi-diagnostics"] 取得 namespace。
 标注 template-generated。重复源码位置会去重，无法明确定位的位置跳过；只检查实际
 执行的模板分支。
 
+output 创建时就是未列出的普通 buffer。只有 source session 设置 filetype：首次确定
+宿主类型及类型真正变化时触发 FileType；诊断不再重放事件或修改 buftype。
+即使关闭宿主诊断，已启用的原生 LSP 也可能绑定；该配置只控制诊断投射，client
+随 output buffer 存续。
+source session 在宿主类型确定后统一设置 output 的 filetype，包括只有高亮使用时。
+正常触发 FileType；readonly/nomodifiable 保护文本。其他插件的具体冲突在复现后处理。
+
 每个 source buffer 对应唯一的只读 output buffer，供 preview、diff、渲染高亮和宿主
 诊断共享。其文件名位于 target 同目录下，没有受管理的 target 时回退到 source 目录或
 当前目录；不写入磁盘，也不修改真实 target。原生 LSP 项目识别和用户 on_attach
@@ -234,8 +242,8 @@ vim.api.nvim_get_namespaces()["vimoi-diagnostics"] 取得 namespace。
 编辑通过 didChange 更新同一个 buffer；与普通文件一样，宿主诊断可能短暂保留旧结果，
 直到 provider 发布新结果。等待 debounce/渲染期间保留已有诊断和 lint 任务，旧映射
 不再投射新到的 provider 结果；新渲染结果再替换诊断、启动检查并取消上一轮 lint。
-映射未变时保留现有检查。切换宿主 filetype 或关闭
-宿主诊断会解除 LSP 绑定，但不删除共享 output。
+映射未变时保留现有检查。切换宿主 filetype 由原生 LSP 更新绑定。关闭
+宿主诊断只停止诊断投射和 lint 任务，不解除原生 LSP 绑定，也不删除共享 output。
 允许删除或卸载渲染 buffer；source session 保留骨架缓存及校验状态，仍有使用方时会
 重建 output。没有使用方时保持卸载，直到再次打开 preview/diff 或自动功能需要它。
 删除预览不会自动重新打开视图。
@@ -327,6 +335,8 @@ init 模板使用 --init；已有哨兵限制仍适用。
 
                                                           *:VimoiFormat*
 :VimoiFormat
+    使用 setup.format 默认值（参见 |vimoi.api.format()|）；以下描述默认只整理 gotmpl
+    的行为。
     按块层级整理当前 buffer 中行首的单行模板标签。带左 trim 的 {{- … }} 使用外部
     缩进，内部表达式前保留一个空格；其他标签保留原有外部空白，仅在内部补足
     目标层级尚缺的缩进。内部额外空格 = max(0, 层级 * 缩进宽度 - 外部显示宽度)，
@@ -343,22 +353,13 @@ init 模板使用 --init；已有哨兵限制仍适用。
     始终使用空格，宽度取 buffer 的 shiftwidth（为 0 时取 tabstop）。
     不执行模板、不格式化宿主语言、不自动保存；一次撤销可恢复。
     无默认快捷键，不覆盖 = 或 gq。此操作不替代 chezmoi 的表达式校验。
-    Lua：`require("vimoi.api").format({buf})`。
+    Lua：`require("vimoi.api").format({ buf = buf, host = false, gotmpl = true })`。
 
-Conform 接入                                                *vimoi-conform*
+Conform 宿主 provider                                      *vimoi-conform*
 
-将下列字段合并到已有 Conform 配置： >lua
-
-    require("conform").setup({
-      formatters_by_ft = { gotmpl = { "vimoi" } },
-      formatters = { vimoi = require("vimoi.conform") },
-    })
-<
-之后使用 require("conform").format() 或已有快捷键；保存时格式化由 Conform 的
-format_on_save 配置控制。Conform 可选，不需要额外可执行文件。与 :VimoiFormat
-共享规则；只返回格式化后的文本，由 Conform 负责应用修改、dry-run、范围过滤及
-撤销。缩进宽度使用 Conform 的 buffer 上下文。语法错误通过 Conform 错误回调报告。
-范围格式化由 Conform 对全文结果过滤，嵌套深度始终根据完整模板计算。
+setup.format.host = { provider = "conform" }，模板统一调用 api.format。
+Conform 仍负责选择宿主 formatter。旧的模板标签适配器已删除，请从 Conform 配置中移除
+formatters.vimoi 及 gotmpl = { "vimoi" }。参见 |vimoi.api.format()| 和 README 的快捷键示例。
 
                                                           *:VimoiReAdd*
 :VimoiReAdd [path]
@@ -659,7 +660,7 @@ LUA API                                                            *vimoi-api*
 `highlight` 统一负责模板颜色、buffer 高亮、宿主语言注入及 Vim syntax 回退。顶层
 setup 初始化 CLI 路径配置，不运行 chezmoi、不扫描目录；首次 CLI 命令或共享模板
 目录查询才加载、配置并启动监听。CLI 负责按需查询缓存，包括共享模板目录的发现结果。
-公开接口只包括 setup、下文列出的 vimoi.api 操作及 vimoi.blink / vimoi.conform 集成。
+公开接口只包括 setup、下文列出的 vimoi.api 操作及 vimoi.blink 集成。
 其他模块、session 表及调试数据属于内部实现，不承诺稳定。diff、diff_files、diff_buffers 和 preview
 始终返回 nil，不返回 session；模板渲染异步完成。交互写回操作在等待渲染或选择时也会
 返回 nil，不能据此判断最终成功与否；目前不提供完成回调或 promise。
@@ -684,6 +685,12 @@ editor/diagnostic.lua 负责诊断展示、清理及宿主 provider 管理；宿
 释放 output，最后一个使用方关闭时取消等待中的任务。
 `diagnostic` 负责该 buffer 的原生 LSP 激活、nvim-lint 进程取消和诊断区域投影。
 source_map.restore 无须再次执行即可还原完整输出和 byte 映射。
+
+render.edit_output 统一负责 output 编辑回调、re-add 规划及提交。回调返回前必须完成编辑，
+但同步 formatter 内部可能等待。执行期间 session.editing 让映射暂不可用并暂停 output
+刷新，拒绝重入。source/上下文变化时取消提交；等待期间被消耗的源码刷新会重新调度。
+规划拒绝 skipped/歧义位置，推算输出必须与完整候选一致。失败恢复 output；成功以一次
+undo 写入 source 并发布新映射。原生 LSP 变更同步始终保持绑定。
 
 `require("vimoi.render.source_map")` 统一负责模板解析、哨兵渲染及源码与输出的位置映射，
 包括增量语法缓存、渲染结果复用及字面槽位和动态输出的区域映射。
@@ -812,9 +819,35 @@ require("vimoi.api").get_hunk()
     两个操作都不自动保存文件。
 
                                          *vimoi.api.format()*
-require("vimoi.api").format({buf})
-    格式化行首模板标签，详见 |:VimoiFormat|。buf 可选，省略或为 0 时取当前
-    buffer。修改返回 true，无需修改返回 false，失败返回 nil 并通知。
+require("vimoi.api").format({opts})
+    唯一公开格式化入口；:VimoiFormat 无参数调用它。opts 合并到 setup.format，
+    包括 host 嵌套字段；不修改配置或调用选项。默认 gotmpl = true、host = false。
+    opts.buf 指定 source，省略或为 0 时取当前 buffer。
+    gotmpl：是否整理模板标签。
+    host：false 关闭，或传选项表：
+      provider：启用时必填，只支持 "lsp" / "conform"。
+      name：可选 LSP client 名称，多个 formatter 匹配时必填。
+      timeout_ms：可选正整数，覆盖 provider 的默认超时。 >lua
+
+      require("vimoi").setup({
+        format = { gotmpl = true, host = { provider = "conform" } },
+      })
+      require("vimoi.api").format()
+      require("vimoi.api").format({ host = false })
+      require("vimoi.api").format({ gotmpl = false, host = { timeout_ms = 1500 } })
+<
+    host 需要当前渲染结果；先等待模板检查或打开 preview。Conform 沿用宿主
+    filetype 配置（包括 LSP 策略），LSP 使用已绑定的一个 client。仅同步全文格式化，
+    不支持任意回调或区域选项。完整 host 结果必须能 re-add 到静态源码；动态/重复
+    区域和歧义位置会取消整组结果。等待期间 source/上下文变化也会取消。
+    先执行 host，失败则停止 gotmpl；若 gotmpl 失败，已成功的 host 修改保留。
+    组合成功共用一次 undo，不保存文件。有修改返回 true，无修改返回 false，
+    失败返回 nil 并通知。
+
+    keymap/autocmd 共用用户配置中的固定回调，每次检查 filetype：gotmpl 时
+    require vimoi.api 并调用 format，否则使用原有 formatter。autocmd 使用
+    args.buf，keymap 使用当前 buffer。回调不返回格式化结果，避免成功后自动删除
+    autocmd。完整示例见 README 的宿主格式化部分；用其替换旧 hook，避免重复注册。
 
                                          *vimoi.api.readd()*
 require("vimoi.api").readd({path})

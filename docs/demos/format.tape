@@ -11,8 +11,7 @@ Sleep 1200ms
 Type ":VimoiPreview"
 Enter
 Sleep 1800ms
-Type ":VimoiFormat"
-Enter
+Type " f"
 Sleep 2200ms
 Screenshot docs/demos/output/format-formatted.png
 Sleep 300ms

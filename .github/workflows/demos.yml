@@ -36,6 +36,7 @@ jobs:
       VIMOI_DEMO_SCREENKEY: ${{ github.workspace }}/.demo-deps/screenkey.nvim
       VIMOI_DEMO_BLINK: ${{ github.workspace }}/.demo-deps/blink.cmp
       VIMOI_DEMO_MATCHUP: ${{ github.workspace }}/.demo-deps/vim-matchup
+      VIMOI_DEMO_CONFORM: ${{ github.workspace }}/.demo-deps/conform.nvim
       VIMOI_DEMO_LINT: ${{ github.workspace }}/.demo-deps/nvim-lint
       VIMOI_DEMO_PICKER: ${{ github.workspace }}/.demo-deps/snacks.nvim
       NVIM_LOG_FILE: ${{ github.workspace }}/.demo-deps/nvim.log
@@ -76,6 +77,11 @@ jobs:
           repository: folke/snacks.nvim
           ref: 882c996cf28183f4d63640de0b4c02ec886d01f2
           path: .demo-deps/snacks.nvim
+      - uses: actions/checkout@v4
+        with:
+          repository: stevearc/conform.nvim
+          ref: 016802de402556da54c36bd7359b441266b01cdd
+          path: .demo-deps/conform.nvim
       - uses: rhysd/action-setup-vim@v1
         with:
           neovim: true
@@ -112,6 +118,10 @@ jobs:
             --pattern tree-sitter-linux-x64.gz --dir "$RUNNER_TEMP/demo-downloads"
           gzip -dc "$RUNNER_TEMP/demo-downloads/tree-sitter-linux-x64.gz" > "$RUNNER_TEMP/demo-bin/tree-sitter"
           chmod +x "$RUNNER_TEMP/demo-bin/chezmoi" "$RUNNER_TEMP/demo-bin/tree-sitter"
+          gh release download v2.6.0 --repo JohnnyMorganz/StyLua \
+            --pattern stylua-linux-x86_64.zip --dir "$RUNNER_TEMP/demo-downloads"
+          unzip "$RUNNER_TEMP/demo-downloads/stylua-linux-x86_64.zip" -d "$RUNNER_TEMP/demo-bin"
+          chmod +x "$RUNNER_TEMP/demo-bin/stylua"
           echo "$RUNNER_TEMP/demo-bin" >> "$GITHUB_PATH"
       - name: Install and check test parsers
         run: nvim --headless -n -i NONE -u NONE -l docs/demos/install-parsers.lua

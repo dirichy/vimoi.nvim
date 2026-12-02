@@ -215,9 +215,67 @@ waits can be canceled and have no default timeout.
 
 [Full-resolution dependency refresh demo (MP4)](https://github.com/dirichy/vimoi.nvim/releases/download/demos/dependencies.mp4)
 
+## Host formatting
+
+Configure the formatting steps once, then use `:VimoiFormat` or `api.format()`:
+
+```lua
+require("vimoi").setup({
+  format = { gotmpl = true, host = { provider = "conform" } },
+})
+
+local api = require("vimoi.api")
+api.format()                       -- configured host + template formatting
+api.format({ host = false })       -- template tags only for this call
+api.format({ gotmpl = false })     -- configured host only for this call
+api.format({ host = { provider = "lsp", name = "lua_ls" } })
+```
+
+Defaults are `format = { gotmpl = true, host = false }`. Per-call options merge
+into setup defaults, including nested host fields, without changing configuration.
+Pass `buf` to select a source buffer. Only LSP and Conform providers are supported.
+Conform uses the rendered buffer's host filetype and existing configuration; LSP
+uses one attached formatting client (`name` selects one when several match).
+Optional `host.timeout_ms` overrides the provider's normal timeout.
+
+The complete host result must map back to static text. Generated/repeated changes
+or ambiguous insertions cancel the host operation and restore output. Source or
+rendering-context changes during a wait also cancel it. Files are not saved.
+Host runs before gotmpl; host failure stops the remaining step. If template
+indentation fails, successful host edits remain. A successful combination shares
+one undo step.
+
+Define one callback for your formatting keymap and autocmd. Route by filetype
+so plugin load order does not replace the callback:
+
+```lua
+local function format(args)
+  local buf = args and args.buf or vim.api.nvim_get_current_buf()
+  if vim.bo[buf].filetype == "gotmpl" then
+    require("vimoi.api").format({ buf = buf })
+  else
+    require("conform").format({ bufnr = buf, async = false })
+  end
+end
+
+vim.keymap.set("n", "<leader>f", format, { desc = "Format Code" })
+vim.api.nvim_create_autocmd("BufWritePre", { callback = format })
+```
+
+Gotmpl buffers use vimoi's formatting configuration; other buffers use Conform.
+Use this same callback in your plugin manager's keymap specification.
+Replace the previous formatting hooks, including Conform's own format-on-save
+when using this autocmd. The callback returns nothing so successful formatting
+does not unregister the autocmd.
+
+![Format gotmpl and host Lua together with live preview, undo and redo](https://github.com/dirichy/vimoi.nvim/releases/download/demos/format.gif)
+
+[Combined formatting demo (MP4)](https://github.com/dirichy/vimoi.nvim/releases/download/demos/format.mp4)
+
 ## Template formatting
 
-Run `:VimoiFormat`, or call `require("vimoi.api").format()`, to indent single-line
+With the default formatting options, run `:VimoiFormat` or call
+`require("vimoi.api").format()` to indent single-line
 actions at the start of a line according to template block nesting. This includes
 assignments, variable output, function and `template` calls, and control actions.
 Trailing text is allowed; only the first action on each line is formatted:
@@ -248,10 +306,6 @@ does not execute templates, format the host language, or save files. Undo restor
 the whole change. No default mapping is installed; `=` and `gq` retain their usual behavior.
 
 For Conform setup, see [Plugin integrations → conform.nvim](#conformnvim).
-
-![Format template controls, undo and redo while preview output stays unchanged](https://github.com/dirichy/vimoi.nvim/releases/download/demos/format.gif)
-
-[Formatting demo (MP4)](https://github.com/dirichy/vimoi.nvim/releases/download/demos/format.mp4)
 
 ## Plugin integrations
 
@@ -301,25 +355,11 @@ queries so `%` can navigate `if` / `else` / `end`, `range`, `with`, `define`, an
 
 ### conform.nvim
 
-To use [conform.nvim](https://github.com/stevearc/conform.nvim), merge these fields
-into your existing Conform configuration:
-
-```lua
-require("conform").setup({
-  formatters_by_ft = {
-    gotmpl = { "vimoi" },
-  },
-  formatters = {
-    vimoi = require("vimoi.conform"),
-  },
-})
-```
-
-Then use `require("conform").format()` or your existing formatting mapping.
-Format on save follows Conform's `format_on_save` configuration. No additional
-executable is needed. This formatter uses the same template indentation
-rules as `:VimoiFormat`, without formatting the host language.
-See [Template formatting](#template-formatting) for behavior and a demo.
+Use Conform as the host provider through `setup({ format = { host = { provider =
+"conform" } } })`, and call `vimoi.api.format()` for templates. See
+[Host formatting](#host-formatting) for a shared keymap and save hook.
+Remove the old `formatters.vimoi` and `formatters_by_ft.gotmpl = { "vimoi" }`
+entries; the template-only Conform adapter has been removed.
 
 ## Lua API
 
@@ -359,7 +399,7 @@ See the [implementation comparison and historical research](docs/plugin-comparis
 - Custom template delimiters and templates producing different results under `chezmoi cat` and `apply` are unsupported.
 - Source templates and rendered output must be valid UTF-8 text.
 - Encrypted files, symlinks, and script sources are unsupported by plain text ReAdd.
-- Host-language formatting, icons, file browsing, and apply commands are not provided; deploy with the chezmoi CLI.
+- Icons, file browsing, and apply commands are not provided; deploy with the chezmoi CLI.
 - Transparent editing of chezmoi-encrypted source is not provided. For repository encryption, we recommend [git-crypt](https://github.com/AGWA/git-crypt): unlocked templates are directly editable, and the local working tree is plaintext. See [chezmoi transparent encryption](https://www.chezmoi.io/user-guide/encryption/transparent/).
 
 See `:help vimoi-limitations` for further constraints.

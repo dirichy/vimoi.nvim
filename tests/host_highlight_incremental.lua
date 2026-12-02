@@ -33,8 +33,8 @@ for _, candidate in ipairs(api.nvim_list_bufs()) do
   end
 end
 output = assert(output)
-assert(vim.bo[output].buftype == "nofile" and not vim.bo[output].buflisted)
-assert(vim.bo[output].filetype == "", "highlight buffer activated host providers")
+assert(vim.bo[output].buftype == "" and not vim.bo[output].buflisted)
+assert(vim.bo[output].filetype == "lua", "shared output did not retain its host filetype")
 local parser = assert(vim.treesitter.get_parser(output, "lua"))
 local tree = parser:parse(true)[1]
 local tick = api.nvim_buf_get_changedtick(output)

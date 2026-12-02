@@ -13,10 +13,11 @@ end
 require("vimoi.editor.host_highlight")
 api.nvim_set_decoration_provider = register
 local on_win = assert(provider and provider.on_win)
+-- Simulate only a missing Bash parser; keep native FileType/ftplugin behavior.
 local add_language = vim.treesitter.language.add
 vim.treesitter.language.add = function(language, ...)
-  if language ~= "gotmpl" then
-    return nil, "test: use native Vim syntax"
+  if language == "bash" then
+    return nil, "test: Bash parser unavailable"
   end
   return add_language(language, ...)
 end
@@ -30,18 +31,16 @@ api.nvim_set_current_buf(source)
 local win = api.nvim_get_current_win()
 local checks, bytes = 0, 0
 for _, case in ipairs({
-  { "lua", '{{ "local message = \\"" }}世界{{ "\\"" }}\n' },
   { "sh", 'echo {{ "\\"" }}世界{{ "\\"" }}\n' },
   { "sh", 'cat <<{{ "EOF" }}\n世界\n{{ "EOF" }}\necho done\n' },
-  { "yaml", 'message: {{ "\\"A" }}\n  世界\n  {{ "B\\"" }}\nnext: true\n' },
-  { "lua", '{{ if false }}ignored{{ else }}local alive = "世界"{{ end }}\n' },
+  { "sh", '{{ if false }}ignored=0{{ else }}echo "世界"{{ end }}\n' },
   {
-    "lua",
-    '{{ range $i := list 1 2 }}{{ if eq $i 1 }}--{{ else }}local x="{{ end }}marker{{ if eq $i 2 }}"{{ end }}\n{{ end }}',
+    "sh",
+    "{{ range $i := list 1 2 }}{{ if eq $i 1 }}#{{ else }}echo {{ end }}marker\n{{ end }}",
   },
   {
-    "lua",
-    "{{ range list 1 2 }}{{ if eq . 2 }}local second = 2\n{{ end }}{{ if eq . 1 }}local first = 1\n{{ end }}{{ end }}",
+    "sh",
+    "{{ range list 1 2 }}{{ if eq . 2 }}second=2\n{{ end }}{{ if eq . 1 }}first=1\n{{ end }}{{ end }}",
   },
 }) do
   local filetype, text = case[1], case[2]
@@ -53,7 +52,7 @@ for _, case in ipairs({
   local state = sessions.update(source, trace)
   assert(state.map)
   require("vimoi.editor.host_highlight").update(source, state.map)
-  assert(vim.bo[state.buf].filetype == "", "syntax projection activated host FileType providers")
+  assert(vim.bo[state.buf].filetype == filetype, "shared output did not retain its host filetype")
   assert(vim.bo[state.buf].syntax == filetype)
 
   -- Independent oracle: query native syntax in a separate complete output buffer,

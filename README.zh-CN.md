@@ -201,9 +201,62 @@ data、配置和已发现的共享模板变化后自动刷新。若结果未更�
 
 [完整清晰度的依赖刷新实录（MP4）](https://github.com/dirichy/vimoi.nvim/releases/download/demos/dependencies.mp4)
 
+## 宿主格式化
+
+在 setup 中设置格式化步骤，再使用 `:VimoiFormat` 或 `api.format()`：
+
+```lua
+require("vimoi").setup({
+  format = { gotmpl = true, host = { provider = "conform" } },
+})
+
+local api = require("vimoi.api")
+api.format()                       -- 使用配置：host + gotmpl
+api.format({ host = false })       -- 本次只整理模板标签
+api.format({ gotmpl = false })     -- 本次只执行配置的宿主格式化
+api.format({ host = { provider = "lsp", name = "lua_ls" } })
+```
+
+默认 `format = { gotmpl = true, host = false }`。单次选项合并到 setup 默认值，包括
+host 的嵌套字段，不修改配置。用 `buf` 指定 source。仅支持 LSP / Conform 两种 provider；
+Conform 沿用 rendered buffer 的宿主 filetype 配置，LSP 使用已绑定的格式化 client，
+多个匹配时通过 `name` 选择。`host.timeout_ms` 可覆盖 provider 的默认超时。
+
+完整宿主结果必须能写回静态文本；涉及动态、重复区域或歧义插入时整组取消并恢复 output。
+等待期间源码或渲染上下文变化也会取消，不自动保存。
+先执行 host，再整理 gotmpl；host 失败会停止后续步骤。若模板缩进失败，已成功的 host
+修改保留。组合成功时共用一次 undo。
+
+为已有格式化快捷键和 autocmd 定义同一个回调，按 filetype 分流，
+无需在插件加载时替换函数：
+
+```lua
+local function format(args)
+  local buf = args and args.buf or vim.api.nvim_get_current_buf()
+  if vim.bo[buf].filetype == "gotmpl" then
+    require("vimoi.api").format({ buf = buf })
+  else
+    require("conform").format({ bufnr = buf, async = false })
+  end
+end
+
+vim.keymap.set("n", "<leader>f", format, { desc = "Format Code" })
+vim.api.nvim_create_autocmd("BufWritePre", { callback = format })
+```
+
+gotmpl buffer 使用 vimoi 的格式化配置，其他 buffer 使用 Conform。
+插件管理器的 keymap 配置也应引用
+同一个回调。用它替换旧格式化 hook；使用此 autocmd 时，关闭 Conform 原有的重复
+保存 hook。回调不返回格式化结果，避免成功后 autocmd 被 Neovim 自动删除。
+
+![开着预览，同时格式化 gotmpl 和宿主 Lua，并单步撤销和重做](https://github.com/dirichy/vimoi.nvim/releases/download/demos/format.gif)
+
+[组合格式化演示（MP4）](https://github.com/dirichy/vimoi.nvim/releases/download/demos/format.mp4)
+
 ## 模板格式化
 
-执行 `:VimoiFormat`，或调用 `require("vimoi.api").format()`，按控制块层级整理行首
+默认格式化配置下，执行 `:VimoiFormat`，或调用 `require("vimoi.api").format()`，
+按控制块层级整理行首
 的单行标签，包括赋值、变量输出、函数和 `template` 调用，以及控制标签。
 标签后可以有文本，只调整每行第一个标签：
 
@@ -229,10 +282,6 @@ tab 宽度遵循该 buffer 的 `tabstop` / `vartabstop`。仅带右 trim 的
 此命令不设默认快捷键，也不接管 `=` 或 `gq`。
 
 Conform 配置见[插件整合 → conform.nvim](#conformnvim)。
-
-![控制标签格式化、撤销和重做，预览输出保持不变](https://github.com/dirichy/vimoi.nvim/releases/download/demos/format.gif)
-
-[格式化演示（MP4）](https://github.com/dirichy/vimoi.nvim/releases/download/demos/format.mp4)
 
 ## 插件整合
 
@@ -281,24 +330,10 @@ vim.g.matchup_treesitter_enabled = true
 
 ### conform.nvim
 
-接入 [conform.nvim](https://github.com/stevearc/conform.nvim)，将以下配置合并到现有
-Conform 配置中：
-
-```lua
-require("conform").setup({
-  formatters_by_ft = {
-    gotmpl = { "vimoi" },
-  },
-  formatters = {
-    vimoi = require("vimoi.conform"),
-  },
-})
-```
-
-之后继续使用 `require("conform").format()` 或已有格式化快捷键；保存时格式化遵循
-Conform 的 `format_on_save` 配置。无需额外可执行文件。
-与 `:VimoiFormat` 使用相同的模板标签缩进规则，不格式化宿主语言。
-具体行为和演示见[模板格式化](#模板格式化)。
+在 setup 中设置 `format = { host = { provider = "conform" } }`，通过
+`vimoi.api.format()` 格式化模板；共用快捷键和保存 hook 的示例见[宿主格式化](#宿主格式化)。
+移除原有的 `formatters.vimoi` 和 `formatters_by_ft.gotmpl = { "vimoi" }` 配置；
+只整理模板标签的旧 Conform 适配器已删除。
 
 ## Lua API
 
@@ -336,7 +371,7 @@ Conform 的 `format_on_save` 配置。无需额外可执行文件。
 - 不支持自定义模板分隔符，或在 `chezmoi cat` 与 `apply` 下产生不同结果的模板。
 - source 模板和渲染结果须为合法 UTF-8 文本。
 - 加密文件、symlink 和脚本 source 不支持普通文本 ReAdd。
-- 不提供宿主语言格式化、图标、文件浏览或 apply 命令，部署继续使用 chezmoi CLI。
+- 不提供图标、文件浏览或 apply 命令，部署继续使用 chezmoi CLI。
 - 不提供 chezmoi 加密 source 的透明编辑。若只需保护仓库内容，更推荐 [git-crypt](https://github.com/AGWA/git-crypt)：解锁后的模板可直接编辑，本地工作区以明文落盘。参见 [chezmoi 透明加密说明](https://www.chezmoi.io/user-guide/encryption/transparent/)。
 
 更多限制见 `:help vimoi-limitations`。

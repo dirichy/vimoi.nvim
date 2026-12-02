@@ -25,6 +25,7 @@ local cli = require("vimoi.core.cli")
 ---@class VimoiSourceSession
 ---@field buf integer Read-only rendered buffer shared by all consumers.
 ---@field views table<VimoiTemplateView, boolean> Attached window views.
+---@field editing? boolean Output callback is running, possibly waiting for a synchronous formatter.
 ---@field map? VimoiOutputMap Last successful mapping; complete text stays in buffers.
 ---@field subscribers table<function, VimoiSessionOptions> Output-change callbacks.
 ---@field automatic? fun(cancel_render?: boolean) Combined automatic subscription.
@@ -61,6 +62,7 @@ function M.get(source)
   local source_path = api.nvim_buf_get_name(source)
   if not state or not api.nvim_buf_is_loaded(state.buf) then
     local buf = api.nvim_create_buf(false, true)
+    vim.bo[buf].buftype = ""
     vim.bo[buf].bufhidden = "hide"
     vim.bo[buf].undolevels = -1
     vim.bo[buf].readonly = true
@@ -89,6 +91,15 @@ function M.get(source)
     api.nvim_buf_set_name(state.buf, directory .. "/.vimoi-" .. source .. "-" .. basename)
     state.source_path, state.target_path = source_path, target
   end
+  local filetype = vim.b[source].vimoi_template_filetype
+  if filetype == "gotmpl" or filetype == "template" then
+    filetype = nil
+  end
+  if vim.bo[state.buf].filetype ~= (filetype or "") then
+    -- Intentionally allow normal FileType hooks; readonly/nomodifiable guard output.
+    -- Handle concrete plugin conflicts if they arise, rather than suppressing events.
+    vim.bo[state.buf].filetype = filetype or ""
+  end
   local target = state.validation_target or state.target_path
   local init = require("vimoi.core.source").init_template_names[vim.fs.basename(source_path)]
   if state.initialized == nil and (not state.validate or not target or target == "" or init) then
@@ -101,7 +112,8 @@ end
 ---@param state VimoiSourceSession
 ---@return boolean
 local function current(source, state)
-  return state.initialized == true
+  return not state.editing
+    and state.initialized == true
     and api.nvim_buf_is_loaded(state.buf)
     and state.map ~= nil
     and not state.error
@@ -185,7 +197,7 @@ end
 ---@return VimoiSourceSession
 function M.update(source, trace)
   local state = M.get(source)
-  if current(source, state) then
+  if state.editing or current(source, state) then
     return state
   end
   if state.initialized ~= true then
@@ -217,12 +229,120 @@ function M.update(source, trace)
   return state
 end
 
+---Run a completed-on-return output edit, then re-add all or nothing.
+---Formatters may wait internally; keep consumers away from the draft output.
+---@param source integer
+---@param map VimoiOutputMap Request snapshot.
+---@param edit fun(output: integer): boolean?, string? # Return false/error to cancel.
+---@return boolean? changed
+---@return string? error
+function M.edit_output(source, map, edit)
+  if not M.is_current(source, map) then
+    return nil, "source or rendering context changed; edit cancelled"
+  end
+  if not vim.bo[source].modifiable or vim.bo[source].readonly then
+    return nil, "source buffer is not writable"
+  end
+  local state = M.get(source)
+  local trace = assert(M.snapshot(source))
+  local output = state.buf
+  local readonly, modifiable, modified = vim.bo[output].readonly, vim.bo[output].modifiable, vim.bo[output].modified
+  local candidate_trace, source_edits
+  state.editing = true
+  local ok, err = pcall(function()
+    vim.bo[output].readonly, vim.bo[output].modifiable = false, true
+    local accepted, edit_error
+    api.nvim_buf_call(output, function()
+      accepted, edit_error = edit(output)
+    end)
+    if accepted == false or edit_error then
+      error(edit_error or "output edit cancelled", 0)
+    end
+    if
+      buffers[source] ~= state
+      or not api.nvim_buf_is_loaded(source)
+      or state.buf ~= output
+      or state.validate ~= map.validate
+      or state.validation_target ~= map.validation_target
+      or vim.bo[source].endofline ~= map.source_eol
+      or api.nvim_buf_get_changedtick(source) ~= map.tick
+      or api.nvim_buf_get_name(source) ~= map.path
+      or cli.context_generation ~= map.context_generation
+      or not vim.bo[source].modifiable
+      or vim.bo[source].readonly
+    then
+      error("source or rendering context changed; output edit cancelled", 0)
+    end
+    local target = util.buffer_text(output)
+    if target == trace.output then
+      return
+    end
+    local plan_module = require("vimoi.merge.plan")
+    local hunks = require("vimoi.compare.diff_hunks").compute(target, trace)
+    local plan = plan_module.plan(trace, target, hunks)
+    if #plan.skipped > 0 then
+      error(plan.skipped[1].reason or "edit cannot map to static source", 0)
+    end
+    if #plan.choices > 0 then
+      error("edit has ambiguous source placement", 0)
+    end
+    local candidate, candidate_error
+    candidate, candidate_error, source_edits = plan_module.apply_source_edits(trace, plan.edits)
+    if not candidate then
+      error(candidate_error, 0)
+    end
+    local rebuild_error
+    candidate_trace, rebuild_error =
+      require("vimoi.render.source_map").rebuild_after_edits(trace, candidate, source_edits)
+    if not candidate_trace then
+      error(rebuild_error, 0)
+    end
+    if candidate_trace.output ~= target then
+      error("re-added output does not match the requested edit", 0)
+    end
+  end)
+  -- Release before publishing; scheduled source refreshes can resume after return.
+  state.editing = nil
+  if api.nvim_buf_is_loaded(source) and not current(source, state) and state.check then
+    state.check(true)
+  end
+  -- All fallible planning precedes the source write. Restore even on callback errors.
+  if not ok then
+    local restored, restore_error = pcall(util.set_buffer_text, output, trace.output)
+    vim.bo[output].modifiable, vim.bo[output].readonly, vim.bo[output].modified = modifiable, readonly, modified
+    if not restored then
+      return nil, tostring(err) .. "; output restore failed: " .. tostring(restore_error)
+    end
+    return nil, tostring(err)
+  end
+  vim.bo[output].modifiable, vim.bo[output].readonly, vim.bo[output].modified = modifiable, readonly, modified
+  if candidate_trace then
+    ok, err = pcall(edits.apply, source, trace.source, candidate_trace.source, assert(source_edits))
+    if not ok then
+      vim.bo[output].modifiable = true
+      util.set_buffer_text(output, trace.output)
+      vim.bo[output].modifiable = modifiable
+    end
+  end
+  if not ok then
+    return nil, tostring(err)
+  end
+  if candidate_trace then
+    M.update(source, candidate_trace)
+    return true
+  end
+  return false
+end
+
 ---Refresh literal-only edits synchronously from the cached skeleton execution.
 ---Structural/context changes return nil and use the shared asynchronous request.
 ---@param source integer
 ---@return VimoiSourceMapTrace?, boolean? schedule_render
 function M.rebuild(source)
   local state = M.get(source)
+  if state.editing then
+    return nil, false
+  end
   if current(source, state) then
     return M.snapshot(source)
   end
@@ -443,7 +563,7 @@ end
 -- Static edits rebuild from the cached skeleton on the next event-loop turn.
 -- Structural edits share one trailing debounce before starting another render.
 local function refresh_now(source, state)
-  if buffers[source] ~= state or not next(state.subscribers) then
+  if buffers[source] ~= state or state.editing or not next(state.subscribers) then
     return
   end
   M.get(source)
@@ -508,6 +628,7 @@ function M.register(source, callback, opts)
     local revision = 0
     local function is_active()
       return buffers[source] == state
+        and not state.editing
         and not state.cancelled
         and next(state.subscribers) ~= nil
         and api.nvim_buf_is_loaded(source)
@@ -649,6 +770,9 @@ api.nvim_create_autocmd("User", {
       require("vimoi.editor.host_highlight").clear(args.data.buf)
     end
     local state = buffers[args.data.buf]
+    if state then
+      state = M.get(args.data.buf)
+    end
     if state and current(args.data.buf, state) then
       publish(state)
     else

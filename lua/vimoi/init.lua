@@ -25,6 +25,7 @@ local defaults = {
     validate = true,
     debounce = 500,
   },
+  format = { gotmpl = true, host = false },
   completion = {
     enabled = true,
     mask = "hint",
@@ -85,6 +86,7 @@ M.config = vim.deepcopy(defaults)
 ---@field files? { path?: "target"|"source" } Picker labels; selection always opens source.
 ---@field watch? VimoiWatchOptions
 ---@field render? { validate?: boolean, debounce?: integer }
+---@field format? VimoiFormatConfig
 ---@field completion? { enabled?: boolean, mask?: "hint"|boolean|fun(key: string): boolean }
 ---@field diagnostics? { enabled?: boolean, host?: boolean }
 ---@field highlight? { mode?: "injection"|"rendered"|"disabled", template_bg?: string|{ dark: string, light: string } }
@@ -112,6 +114,8 @@ M.setup = require("vimoi.core.util").once(function(opts)
     vim.validate(name, config[name], "table")
     vim.validate(name .. ".enabled", config[name].enabled, "boolean")
   end
+  require("vimoi.editor.format").validate(config.format)
+  assert(config.format.buf == nil, "format.buf is only supported per call")
   local mask = config.completion.mask
   assert(
     mask == "hint" or type(mask) == "boolean" or type(mask) == "function",

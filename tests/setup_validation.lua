@@ -3,6 +3,20 @@ local original = vim.deepcopy(plugin.config)
 for _, input in ipairs({
   "false",
   '{"split":"diagonal"}',
+  '{"format":false}',
+  '{"format":{"buf":1}}',
+  '{"format":{"unknown":true}}',
+  '{"format":{"host":{"provider":"conform","async":true}}}',
+
+  '{"format":{"gotmpl":"yes"}}',
+  '{"format":{"host":true}}',
+  '{"format":{"host":"conform"}}',
+  '{"format":{"host":{"provider":"other"}}}',
+  '{"format":{"host":{"provider":"lsp","name":true}}}',
+  '{"format":{"host":{"provider":"conform","timeout_ms":0}}}',
+  '{"format":{"host":{"provider":"conform","timeout_ms":1.5}}}',
+  '{"format":{"host":{"provider":"conform","timeout_ms":"1000"}}}',
+
   '{"files":false}',
   '{"files":{"path":"absolute"}}',
   '{"keymaps":true}',

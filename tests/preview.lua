@@ -55,7 +55,7 @@ local output_buf = assert(assert(view_for_buffer(source_buf)).target_buf)
 local output_win = vim.fn.bufwinid(output_buf)
 assert(vim.api.nvim_get_current_win() == source_win and #vim.api.nvim_tabpage_list_wins(0) == 2)
 assert((view_for_buffer(source_buf) or {}).loading and (view_for_buffer(output_buf) or {}).loading)
-assert(not vim.bo[output_buf].modifiable and vim.bo[output_buf].readonly and vim.bo[output_buf].buftype == "nofile")
+assert(not vim.bo[output_buf].modifiable and vim.bo[output_buf].readonly and vim.bo[output_buf].buftype == "")
 assert(vim.fn.maparg("do", "n", false, true).desc ~= "Get chezmoi target hunk into source template")
 await(function()
   return not (view_for_buffer(source_buf) or {}).loading and util.buffer_text(output_buf) == expected

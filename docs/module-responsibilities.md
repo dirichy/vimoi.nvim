@@ -8,7 +8,8 @@
 
 原 `lua/vimoi/gotmpl/` 同时包含渲染、窗口和写回逻辑，不能整体准确地称为 render。
 内部模块按五个主要职责归组；顶层只保留 `init.lua`、`api.lua`、`blink.lua` 和 `health.lua`
-这些配置、用户操作及 Neovim 集成入口，另有可选的 `conform.lua` 格式化适配。顶层另有实验性 `parser.lua`，只提供
+这些配置、用户操作及 Neovim 集成入口。Conform 作为宿主格式化 provider 接入统一 format。
+顶层另有实验性 `parser.lua`，只提供
 `collect_template_tags(source)`；它不实现 AST，也不模拟 Tree-sitter 的节点 API。
 
 | 目录 | 模块与职责 |
@@ -66,10 +67,9 @@ break/continue/template 等子节点则沿语法树继承正文层级。左 trim
 不改输出文本、表达式 token 或字符串，不执行用户模板。注释不能在 {{ 和 /*
 之间插入缩进，因此保留其内部间距；仅带左 trim 的单行注释允许调整外部缩进。`format_text` 对传入
 文本快照返回候选和字节修改，仅借助传入 buffer 计算 tab 显示宽度，不读取其文本
-或修改 buffer；命令入口和 `vimoi.conform` 共享
-此函数。Conform adapter 只实现 Lua formatter 回调，处理它传入的 lines，包括前序
-formatter 的输出；由 Conform 应用修改、dry-run、范围过滤和过期结果检查，不另建
-scratch buffer，也不自动注册或加载 Conform。命令通过共享
+或修改 buffer。该函数为模块私有，由统一 api.format 的 gotmpl 步骤调用；旧的模板标签
+Conform adapter 已删除。Conform 只作为宿主 provider，沿用 host filetype 的配置。
+命令通过共享
 `buffer_edits.apply` 局部更新，保留 extmark 并合成一次撤销。测试独立执行原始和
 格式化后的模板，对照不同条件、空/重复循环、define/block 与 trim 的输出。
 语法树检查不替代 chezmoi 的函数和表达式验证。
@@ -327,3 +327,12 @@ Lua 补丁、测量脚本和样本见 [JSON](benchmarks/lazy-startup-2026-11-28.
 诊断。新增测试覆盖未使用模块保持 unloaded、原生 on_detect 先于更早注册的用户
 FileType parser、用户提前设置的高亮被保留，以及晚 setup 接管已有 gotmpl buffer
 且不重复触发 FileType。
+
+## 共享 output 的 FileType 所有权
+
+source session 从创建起将 output 保持为普通、未列出的只读 buffer，在路径及来源标记
+设置完成后统一设置宿主 filetype。只有首次确定类型、类型变化或 output 重建触发
+FileType；诊断层不改 buftype，不重放事件，也不解除原生 client 绑定。
+原生 LSP 自动绑定与诊断投射开关独立，client 随 output buffer 生命周期结束。
+`tests/output_filetype.lua` 检查初始化顺序与事件计数，`tests/host_diagnostic_lsp.lua`
+验证同一个 client 的 didOpen/didChange 及诊断更新不会重复触发 FileType。

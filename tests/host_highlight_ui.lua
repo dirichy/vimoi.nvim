@@ -6,12 +6,13 @@ end
 
 local syntax = vim.env.VIMOI_TEST_HOST_SYNTAX == "1"
 local template_fallback = vim.env.VIMOI_TEST_TEMPLATE_FALLBACK == "1"
-if syntax then
+local host_language = syntax and "sh" or "lua"
+if syntax or template_fallback then
   local add_language = vim.treesitter.language.add
-  ---@diagnostic disable-next-line: duplicate-set-field -- Run the same display checks without host parsers.
+  ---@diagnostic disable-next-line: duplicate-set-field -- Simulate missing parsers independently of installed dependencies.
   vim.treesitter.language.add = function(language, ...)
-    if language ~= "gotmpl" or template_fallback then
-      return nil, "test: use Vim syntax on rendered output"
+    if (syntax and language == "bash") or (template_fallback and language == "gotmpl") then
+      return nil, "test: parser unavailable"
     end
     return add_language(language, ...)
   end
@@ -43,17 +44,22 @@ dofile("tests/helpers/setup.lua")({ diagnostics = { enabled = false }, highlight
 vim.cmd("set noswapfile nonumber norelativenumber signcolumn=no laststatus=0 noruler noshowmode nowrap")
 vim.api.nvim_set_hl(0, "@string.lua", { fg = "#ff1122" })
 vim.api.nvim_set_hl(0, "Comment", { fg = "#779988", italic = true })
-local source = '{{ "local message = \\"" }}世界{{ "\\"" }}'
+local source = '{{ "message=\\"" }}世界{{ "\\"" }}'
+if not syntax then
+  source = '{{ "local message = \\"" }}世界{{ "\\"" }}'
+end
 local buf = vim.api.nvim_get_current_buf()
 vim.api.nvim_buf_set_lines(buf, 0, -1, false, { source })
-require("vimoi.editor.highlight").configure_template_buffer(buf, "lua")
+require("vimoi.editor.highlight").configure_template_buffer(buf, host_language)
 
 -- Lua identifiers and YAML plain scalars have generic and key-specific
 -- captures at equal priority. Check actual screen colors throughout edits,
 -- undo/redo and viewport replacement, against the native highlighter.
 local check_mappings
 local function check_keys(index)
-  local case = ({
+  local case = (syntax and {
+    { language = "sh", line = 'stable="anchor"', column = 1, generic = "@variable.bash" },
+  } or {
     { language = "lua", line = 'local t = { stable = "anchor" }', column = 13, generic = "@variable.lua" },
     { language = "yaml", line = 'stable: "anchor"', column = 1, generic = "@string.yaml" },
   })[index]
@@ -128,7 +134,11 @@ end
 -- Compare the displayed color with the same byte in a natively highlighted
 -- rendered buffer, including repeated/unsorted mappings and injected languages.
 check_mappings = function(index)
-  local case = ({
+  local case = (syntax and {
+    { "sh", "{{range list 1 2}}\n{{if eq . 2}}second=marker{{end}}\n{{if eq . 1}}first=1{{end}}\n{{end}}" },
+    { "sh", "{{range list 1 2}}\n{{if eq . 1}}#{{else}}echo {{end}}marker\n{{end}}" },
+    { "sh", 'echo "marker{{ "extra" }}"\n' },
+  } or {
     {
       "lua",
       '{{range list 1 2}}\n{{if eq . 2}}local second = "marker"{{end}}\n{{if eq . 1}}local first = 1{{end}}\n{{end}}',
@@ -193,15 +203,24 @@ later(function()
   assert(projected ~= vim.fn.screenattr(2, 1), "projected text has no color")
   local target = vim.api.nvim_create_buf(true, false)
   vim.api.nvim_set_current_buf(target)
-  vim.api.nvim_buf_set_lines(target, 0, -1, false, { 'local message = "世界"', "Comment reference" })
+  vim.api.nvim_buf_set_lines(
+    target,
+    0,
+    -1,
+    false,
+    { syntax and 'message="世界"' or 'local message = "世界"', "Comment reference" }
+  )
   vim.api.nvim_buf_set_extmark(target, vim.api.nvim_create_namespace("vimoi-test-comment"), 1, 0, {
     end_col = #"Comment reference",
     hl_group = "Comment",
     priority = 200,
   })
-  highlight_reference(target, "lua")
+  highlight_reference(target, host_language)
   later(function()
-    assert(projected == vim.fn.screenattr(1, #'local message = "' + 1), "native and projected colors differ")
+    assert(
+      projected == vim.fn.screenattr(1, #(syntax and 'message="' or 'local message = "') + 1),
+      "native and projected colors differ"
+    )
     local comment = vim.fn.screenattr(2, 1)
     vim.api.nvim_set_current_buf(buf)
     local lines = {}
@@ -219,9 +238,9 @@ later(function()
         assert(vim.fn.screenattr(position.row, position.col) == projected, "scrolling lost projected colors")
         vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
           "{{ if false }}",
-          'local dead = "world"',
+          syntax and "dead=world" or 'local dead = "world"',
           "{{ else }}",
-          "local alive = 1",
+          syntax and "alive=1" or "local alive = 1",
           "{{ end }}",
         })
         vim.api.nvim_win_set_cursor(0, { 1, 0 })

@@ -694,7 +694,6 @@ function M.open(opts)
   end
   if preview then
     target_filetype = require("vimoi.editor.filetype").host_filetype(source_path, source_buf) or ""
-    vim.bo[target_buf].filetype = target_filetype
   elseif target_filetype == "" then
     target_filetype = require("vimoi.editor.filetype").host_filetype(target_path, target_buf) or ""
   end

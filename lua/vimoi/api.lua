@@ -1,13 +1,10 @@
 local M = {}
 
----Indent line-leading template actions without changing output text.
----@param buf? integer Defaults to the current buffer.
+---Format using setup defaults, with per-call overrides.
+---@param opts? VimoiFormatOptions
 ---@return boolean? changed Nil on failure.
-function M.format(buf)
-  if not buf or buf == 0 then
-    buf = vim.api.nvim_get_current_buf()
-  end
-  return require("vimoi.editor.format").format(buf)
+function M.format(opts)
+  return require("vimoi.editor.format").format(opts)
 end
 
 ---Discard selected cached results and rescan file watches.
@@ -182,7 +179,7 @@ end
 M.register = require("vimoi.core.util").once(function()
   vim.api.nvim_create_user_command("VimoiFormat", function()
     M.format()
-  end, { desc = "Indent line-leading template actions without changing output text" })
+  end, { desc = "Format template and host text using configured options" })
   vim.api.nvim_create_user_command("VimoiFiles", M.files, { desc = "Pick a managed chezmoi source file" })
   vim.api.nvim_create_user_command("VimoiToggle", function(args)
     M.toggle(args.fargs[1])

@@ -96,6 +96,7 @@ The available options and their defaults are: >lua
         validate = true,
         debounce = 500,
       },
+      format = { gotmpl = true, host = false },
       completion = {
         enabled = true,
         mask = "hint",
@@ -291,6 +292,14 @@ map precisely; dynamic output anchors to the generating template region and
 is labeled template-generated. Repeated source locations are deduplicated;
 ambiguous locations are skipped. Only executed template branches are checked.
 
+Output is an unlisted normal buffer from creation. Only the source session sets
+its host filetype, once initially and again only when the host type changes.
+Enabled native LSP servers may attach even with host diagnostics disabled; that
+setting controls projection, not native buffer initialization. Clients live with
+the output buffer. Diagnostics never replay FileType or switch its buftype.
+Host filetype initialization also applies when only highlighting needs output. Normal FileType hooks run; readonly and
+nomodifiable protect text. Plugin-specific conflicts are handled when reproduced.
+
 Each source buffer owns one read-only rendered buffer, shared by preview, diff,
 rendered highlighting and host diagnostics. Its name is in the target directory
 (falling back to the source directory or cwd); nothing is written to disk and
@@ -302,7 +311,8 @@ provider publishes replacements. Debounce/render waits retain displayed diagnost
 and existing lint jobs. Old mappings cannot project new provider results; fresh
 render results replace diagnostics and start checks, canceling the prior lint
 jobs. An unchanged mapping keeps its current checks.
-Changing host filetype or disabling host diagnostics detaches LSP clients
+Changing host filetype lets native LSP update attachments. Disabling host diagnostics
+only stops diagnostic projection and lint jobs; native clients remain attached
 without deleting the shared output.
 Deleting or unloading the rendered buffer is allowed. The source session retains
 its skeleton cache and validation state; remaining consumers recreate the output.
@@ -424,6 +434,8 @@ COMMANDS                                                       *vimoi-commands*
 
                                                           *:VimoiFormat*
 :VimoiFormat
+    Uses setup.format defaults (see |vimoi.api.format()|). The behavior below
+    describes the default gotmpl-only configuration.
     Indent line-leading single-line template actions in the current buffer. Actions
     with left trim ({{- … }}) use external indentation and one internal space
     before the expression. Other actions preserve existing external whitespace and
@@ -446,24 +458,14 @@ COMMANDS                                                       *vimoi-commands*
     Uses spaces with the buffer's shiftwidth (tabstop when zero). Does not execute
     templates, format host text or save files. One undo restores the change.
     No default mapping; = and gq are unchanged. Does not replace chezmoi expression
-    validation. Lua: `require("vimoi.api").format({buf})`.
+    validation. Lua: `require("vimoi.api").format({ buf = buf, host = false, gotmpl = true })`.
 
-Conform integration                                        *vimoi-conform*
+Conform host provider                                      *vimoi-conform*
 
-Merge these fields into your existing Conform configuration: >lua
-
-    require("conform").setup({
-      formatters_by_ft = { gotmpl = { "vimoi" } },
-      formatters = { vimoi = require("vimoi.conform") },
-    })
-<
-Use require("conform").format() or your existing mapping. Format on save follows
-Conform's format_on_save setting. Conform is optional; no extra executable is
-needed. The adapter shares :VimoiFormat rules and returns text without editing
-the buffer; Conform owns edits, dry runs, range filtering and undo. Indentation
-uses Conform's buffer context. Syntax errors use Conform's error callback.
-For range formatting, Conform filters the full result; nesting depth is always
-computed from the complete template.
+Set setup.format.host = { provider = "conform" } and call api.format for templates.
+Conform remains responsible for host formatter selection. The old template-only
+adapter was removed: delete formatters.vimoi and the gotmpl = { "vimoi" } entry
+from Conform configuration. See |vimoi.api.format()| and the README keymap example.
 
                                                           *:VimoiReAdd*
 :VimoiReAdd [path]
@@ -868,7 +870,7 @@ LUA API                                                            *vimoi-api*
 
 `require("vimoi.api")` contains user actions intended for configuration,
 keymaps, and commands. Module-specific integration and diagnostic functions
-remain internal, except for the documented vimoi.blink and vimoi.conform integrations.
+remain internal, except for the documented vimoi.blink integration.
 Only setup, the listed vimoi.api operations and these integrations form the public surface.
 Session tables and debugging data are internal. diff, diff_files, diff_buffers and preview
 always return nil, without a session handle; template rendering is asynchronous.
@@ -911,6 +913,15 @@ diagnostic-range projection on that buffer. source_map.restore rebuilds full
 output and byte mappings from cached skeletons without another execution.
 Ex commands are registered once during setup by the API module; loading it alone
 does not register commands or load the diff and path-navigation implementations.
+
+render.edit_output owns the output editing callback, re-add planning and commit.
+The callback must finish edits before returning, but synchronous formatters may
+wait internally. While it runs, session.editing makes mappings unavailable and
+pauses output refreshes. Re-entrancy is rejected. Source/context changes cancel
+commit; consumed source refreshes are rescheduled. Planning rejects skipped or
+ambiguous placements and requires the inferred output to equal the complete
+result. Failure restores output; success writes source as one undo step and
+publishes the inferred map. Native LSP change tracking stays attached.
 
 `require("vimoi.render.source_map")` owns template parsing, sentinel rendering, and
 source-to-output mappings, including incremental syntax and render reuse.
@@ -1084,10 +1095,40 @@ require("vimoi.api").get_hunk()
     or while rendering/selection is pending. Neither operation saves files.
 
                                          *vimoi.api.format()*
-require("vimoi.api").format({buf})
-    Format line-leading template actions; see |:VimoiFormat|. Optional buf defaults
-    to the current buffer; 0 also means current. Returns true when changed,
-    false when unchanged, or nil on failure with an error notification.
+require("vimoi.api").format({opts})
+    The only public formatting entry point. :VimoiFormat calls it without options.
+    Merge opts into setup.format, including nested host fields. Neither defaults
+    nor call options are mutated. Defaults: gotmpl = true, host = false.
+    opts.buf selects source (current buffer when omitted or zero).
+    gotmpl: boolean controlling template tag indentation.
+    host: false to disable, or a table with:
+      provider: "lsp" or "conform" (required when enabling host).
+      name: optional LSP client name; required when several formatters match.
+      timeout_ms: optional positive integer overriding the provider timeout. >lua
+
+      require("vimoi").setup({
+        format = { gotmpl = true, host = { provider = "conform" } },
+      })
+      require("vimoi.api").format()
+      require("vimoi.api").format({ host = false })
+      require("vimoi.api").format({ gotmpl = false, host = { timeout_ms = 1500 } })
+<
+    Host formatting needs current rendered output; wait for template checks or
+    open preview first. Conform reuses the host filetype configuration, including
+    its LSP policy. LSP uses one attached client. Only synchronous whole-document
+    formatting is supported; arbitrary callbacks and range options are rejected.
+    The complete host result must re-add to static source; generated/repeated or
+    ambiguous edits cancel it. Source/context changes during a wait also cancel.
+    Host runs first; failure stops gotmpl. If gotmpl fails, successful host edits
+    remain. Successful combined formatting shares one undo step. Files are not
+    saved. Return true on changes, false on no changes, nil on failure with notice.
+
+    For shared formatting keymaps/autocmds, define a fixed callback in user
+    configuration. Check filetype on each call: require vimoi.api and call format
+    for gotmpl, otherwise use the existing formatter. Use args.buf for
+    autocmds and the current buffer for keymaps. Return nothing from the callback
+    to avoid unregistering an autocmd after a successful edit. See the README's
+    Host formatting example. Replace old hooks rather than registering duplicates.
 
                                          *vimoi.api.readd()*
 require("vimoi.api").readd({path})

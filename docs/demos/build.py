@@ -30,6 +30,8 @@ if not args.readme_only:
             parser.error(f"install missing recording tool: {tool}")
     if not any(shutil.which(browser) for browser in ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"]):
         parser.error("install Chromium or Google Chrome for VHS")
+    if "format" in selected and not shutil.which("stylua"):
+        parser.error("install stylua for real host formatting")
     if "diagnostics" in selected and not shutil.which("luac"):
         parser.error("install luac for real host diagnostics")
     family = subprocess.check_output(["fc-match", "-f", "%{family}", "JetBrainsMono Nerd Font Mono"], text=True)

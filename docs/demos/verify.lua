@@ -10,39 +10,51 @@ local ok, result = xpcall(function()
   assert(vim.v.errmsg == "" or (demo == "cancel" and vim.v.errmsg == "vimoi preview: command cancelled"), vim.v.errmsg)
   if demo == "format" then
     local original = table.concat(vim.fn.readfile(fixture.source), "\n")
-    local expected = table.concat({
-      "# Left trim: move indentation outside tags",
-      "servers:",
-      "{{- if true }}",
-      '  {{- range (list "alpha" "beta") }}',
-      '    {{- if ne . "" }}',
-      "  - {{ . | quote }}",
-      "    {{- end }}",
-      "  {{- end }}",
-      "{{- else }}",
-      "  - none",
-      "{{- end }}",
-      "",
-      "# No left trim: keep outside, fill inside",
-      "{{ if true}}",
-      "  {{ if true}}",
-      "    {{ with .name}}",
-      "name: {{ . | quote }}",
-      "    {{ end}}",
-      "  {{ end}}",
-      "{{ end}}",
-    }, "\n")
-    assert(source == expected, "formatting produced unexpected indentation")
+    local host_lines = {
+      "local servers = {",
+      '  "lua_ls",',
+      '  "pyright",',
+      '  "ruff",',
+      '  "bashls",',
+      '  "yamlls",',
+      '  "jsonls",',
+      '  "html",',
+      '  "cssls",',
+      "}",
+      "vim.lsp.enable(servers)",
+    }
+    local expected_lines = {
+      "-- One key: gotmpl + Lua formatting",
+      "-- Space f: format | u: undo | Ctrl-r: redo",
+      "{{- if .name }}",
+      '  {{- if eq .chezmoi.os "linux" }}',
+      '    {{- if ne .name "" }}',
+      "-- Host: {{ .name }}",
+    }
+    vim.list_extend(expected_lines, host_lines)
+    vim.list_extend(expected_lines, { "    {{- end }}", "  {{- end }}", "{{- end }}" })
+    local expected = table.concat(expected_lines, "\n")
+    assert(source == expected, "combined formatting did not produce the expected tags and Lua")
     assert(
       vim.deep_equal(observed.format_states, { original, expected, original, expected }),
-      "format / undo / redo states were not observed"
+      "combined format / one-step undo / redo states were not observed"
     )
-    assert(vim.bo[source_buf].modified, "formatting saved the source")
+    assert(source:find("{{ .name }}", 1, true), "formatting replaced the dynamic expression")
+    assert(vim.bo[source_buf].modified, "formatting saved source")
     assert(view and view.preview and not view.loading, "format preview is not ready")
-    assert(
-      require("vimoi.core.util").buffer_text(view.target_buf) == fixture.format_output,
-      "formatting changed rendered output"
-    )
+    local output = require("vimoi.core.util").buffer_text(view.target_buf)
+    assert(output ~= fixture.format_output, "host formatting did not change rendered output")
+    local output_lines = {
+      "-- One key: gotmpl + Lua formatting",
+      "-- Space f: format | u: undo | Ctrl-r: redo",
+      "-- Host: workstation",
+    }
+    vim.list_extend(output_lines, host_lines)
+    local expected_output = table.concat(output_lines, "\n") .. "\n"
+    assert(output == expected_output, "preview did not reflect host formatting or gotmpl formatting changed output")
+    assert(output:find("-- Host: workstation", 1, true), "preview lost the rendered template value")
+    assert(require("vimoi.core.util").buffer_text(view.source_buf) == source .. "\n")
+    assert(table.concat(vim.fn.readfile(fixture.source), "\n") == original, "disk source changed")
   elseif demo == "navigation" then
     for _, name in ipairs({
       fixture.target_root .. "/app.yaml",

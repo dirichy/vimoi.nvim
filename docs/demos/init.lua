@@ -5,6 +5,7 @@ local demo = vim.env.VIMOI_DEMO or "preview"
 local deps = {
   blink = "blink.cmp",
   lint = "nvim-lint",
+  conform = "conform.nvim",
   matchup = "vim-matchup",
   picker = "snacks.nvim",
 }
@@ -13,6 +14,7 @@ for key, directory in pairs(deps) do
   if
     (key == "blink" and demo == "completion")
     or (key == "lint" and demo == "diagnostics")
+    or (key == "conform" and demo == "format")
     or (key == "matchup" and demo == "navigation")
     or (key == "picker" and demo == "diff")
   then
@@ -100,7 +102,7 @@ local titles = {
   cancel = "Cancel slow work and keep editing",
   injection = "Injection highlighting / both branches",
   disabled = "Template highlighting / host colors disabled",
-  format = "Format template controls / undo / redo",
+  format = "Gotmpl + host formatting / live preview",
 }
 vim.g.vimoi_demo_stage = ""
 vim.opt.statusline = " vimoi.nvim / %{g:vimoi_demo_stage == '' ? "
@@ -187,10 +189,10 @@ vim.fn.writefile({
   ) .. ' "$@"',
 }, wrapper)
 assert(vim.uv.fs_chmod(wrapper, 493))
-local source = source_root .. "/app.yaml.tmpl"
+local source = source_root .. (demo == "format" and "/app.lua.tmpl" or "/app.yaml.tmpl")
 local fixture = { config = config, source_root = source_root, target_root = target_root }
 
-local template_fixture = demo == "format" and "format.yaml.tmpl"
+local template_fixture = demo == "format" and "format.lua.tmpl"
   or demo == "diff" and "diff.yaml.tmpl"
   or "app.yaml.tmpl"
 vim.fn.writefile(vim.fn.readfile("docs/demos/" .. template_fixture), source)
@@ -233,6 +235,14 @@ if demo == "completion" then
     cmdline = { enabled = false },
     signature = { enabled = false },
   })
+elseif demo == "format" then
+  require("conform").setup({
+    formatters_by_ft = { lua = { "stylua" } },
+    formatters = { stylua = { prepend_args = { "--indent-type", "Spaces", "--indent-width", "2" } } },
+  })
+  vim.keymap.set("n", "<leader>f", function()
+    require("vimoi.api").format()
+  end, { desc = "Format gotmpl tags and host Lua" })
 elseif demo == "diagnostics" then
   source = source_root .. "/app.lua.tmpl"
   vim.fn.writefile({
@@ -290,6 +300,7 @@ require("vimoi").setup({
   chezmoi_config_path = config,
   split = demo == "buffers" and "horizontal" or "vertical",
   diagnostics = { host = demo == "diagnostics", enabled = demo ~= "cancel" },
+  format = { gotmpl = true, host = demo == "format" and { provider = "conform" } or false },
   highlight = {
     mode = (demo == "injection" or demo == "disabled") and demo or "rendered",
     template_bg = demo == "highlighting" and "Visual" or "NormalFloat",

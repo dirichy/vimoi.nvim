@@ -10,7 +10,7 @@ README 使用 GIF 直接展示，MP4 保留原始清晰度。录制使用独立 
 | [diff.tape](diff.tape) | 循环展开后的双向同步滚动、原生折叠、do/dp、插入位置选择与撤销 |
 | [readd.tape](readd.tape) | 双向同步滚动，批量写回静态修改并保留动态表达式 |
 | [preview.tape](preview.tape) | 未保存模板实时预览、双向同步滚动、分支切换、撤销和错误恢复 |
-| [format.tape](format.tape) | 控制标签格式化：左 trim 外部缩进、已有外部缩进扣除、撤销/重做，预览输出保持不变 |
+| [format.tape](format.tape) | 开着预览，一次调用缩进三层 gotmpl if，并将 Lua server 列表从每行几项展开为每行一项（Conform + StyLua）；保留动态表达式，单步撤销/重做 |
 | [highlighting.tape](highlighting.tape) | rendered 宿主高亮、未执行分支、撤销恢复及模板 action 背景 |
 | [completion.tape](completion.tape) | 真实 blink.cmp 菜单：data、函数、局部变量、路径和块 snippet |
 | [diagnostics.tape](diagnostics.tape) | 模板语法及执行错误，nvim-lint + luac 宿主诊断及修复 |
@@ -81,7 +81,7 @@ Lua 测试支持 Neovim 0.11+，可通过 `--nvim /path/to/nvim` 选择版本；
 ## 依赖
 
 Python 3、VHS、ttyd、FFmpeg（含 ffprobe）、Chromium / Google Chrome、Neovim 0.12+、chezmoi，
-以及 JetBrainsMono Nerd Font Mono 字体。诊断场景还需要 luac。缺少工具时先安装。
+以及 JetBrainsMono Nerd Font Mono 字体。诊断场景还需要 luac，宿主格式化场景需要 StyLua。缺少工具时先安装。
 
 录制需要 gotmpl / YAML / Lua parser 及 highlights query。完整 Lua 测试所需语言统一列在
 [tests/parsers.txt](../../tests/parsers.txt)，包含 HTML/Markdown 等宿主和注入语言。CI 安装脚本与
@@ -92,6 +92,7 @@ Python 3、VHS、ttyd、FFmpeg（含 ffprobe）、Chromium / Google Chrome、Neo
 | folke/tokyonight.nvim | 全部 | `VIMOI_DEMO_TOKYONIGHT` |
 | NStefan002/screenkey.nvim | 全部 | `VIMOI_DEMO_SCREENKEY` |
 | Saghen/blink.cmp | completion；Lua matcher | `VIMOI_DEMO_BLINK` |
+| stevearc/conform.nvim | format；真实 StyLua formatter | `VIMOI_DEMO_CONFORM` |
 | mfussenegger/nvim-lint | diagnostics；luac provider | `VIMOI_DEMO_LINT` |
 | andymass/vim-matchup | navigation；真实 % 块匹配 | `VIMOI_DEMO_MATCHUP` |
 | folke/snacks.nvim | diff；placement choice picker | `VIMOI_DEMO_PICKER` |

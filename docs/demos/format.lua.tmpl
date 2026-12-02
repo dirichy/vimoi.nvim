@@ -1,0 +1,14 @@
+-- One key: gotmpl + Lua formatting
+-- Space f: format | u: undo | Ctrl-r: redo
+{{- if .name }}
+{{- if eq .chezmoi.os "linux" }}
+{{- if ne .name "" }}
+-- Host: {{ .name }}
+local servers = {
+  "lua_ls", "pyright", "ruff", "bashls",
+  "yamlls", "jsonls", "html", "cssls",
+}
+vim.lsp.enable(servers)
+{{- end }}
+{{- end }}
+{{- end }}

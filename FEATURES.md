@@ -36,7 +36,7 @@
 | 宿主语言高亮 | 普通模板按真实 target 路径识别宿主语言，复用 CLI 路径缓存；默认渲染高亮、可选 gotmpl injection、模板背景色、脚本 shebang 与无 parser 时的 syntax 回退，特殊文件保留自身规则 |
 | 路径跳转 | 增强 gf / gF，支持 include、includeTemplate、template、glob、ignore/remove、symlink 等；多匹配使用 picker |
 | blink.cmp 补全 | 常用模板函数、data 字段、局部变量和 chezmoi 路径；action 外有 if/ifelse/range/with/define/block/comment snippet。可选 data 值说明，通过布尔值或完整字段路径函数控制展示并过滤嵌套值。目前只集成 blink |
-| 模板格式化 | `VimoiFormat` / `api.format`，可选 `vimoi.conform` 集成；基于 gotmpl 语法树，调整行首单行标签缩进，包括赋值、输出、调用及控制标签；保留尾部文本，左 trim 标签采用外部缩进，其余采用内部缩进；支持嵌套与单步撤销，保留输出文本和 trim，不执行模板 |
+| 模板格式化 | `VimoiFormat` / `api.format`；基于 gotmpl 语法树，调整行首单行标签缩进，包括赋值、输出、调用及控制标签；保留尾部文本，左 trim 标签采用外部缩进，其余采用内部缩进；支持嵌套与单步撤销，保留输出文本和 trim，不执行模板 |
 | 模板块匹配 | 为可选 vim-matchup 提供 Tree-sitter 查询，支持 trim、嵌套和 else 链；不自行覆盖 `%` |
 | 缓存失效与监听 | 配置、已发现的 data / include 模板目录及 ignore 路径监听；支持编辑器外变化、按 scope 失效和保存事件兜底。渲染上下文失效后自动刷新所有打开的视图，不写回真实文件 |
 | init 模板 | 识别 `.chezmoi.{toml,yaml,yml,json,jsonc}.tmpl`，映射 config 路径，使用 `execute-template --init` |
@@ -140,7 +140,7 @@ target 及取消时的行为，避免隐式保存或覆盖。其余候选及取�
 
 | 代表功能 | 建议 | 原因与边界 |
 | --- | --- | --- |
-| 宿主语言格式化：chezmoi-template 的 Conform 集成 | 值得单独研究，暂不承诺实现 | 需要屏蔽模板、保证 formatter 输入语法可接受并恢复模板；运行时 source map 哨兵不能直接解决。先确认常见模板上的收益和恢复可靠性 |
+| 宿主语言格式化 | 格式化入口 `api.format`，setup 默认值与单次覆盖控制 host / gotmpl；README 提供固定 keymap/autocmd 回调，按 filetype 分流 | 沿用 output 的宿主配置，只支持 Conform / LSP，同步全文格式化；复用 re-add 静态写回，完整结果无法映射时整组取消 |
 | 加密 source 透明编辑：chezmoi-template、nvim-chezmoi | 仓库加密推荐 [git-crypt](https://github.com/AGWA/git-crypt)，不新增透明加解密入口 | 解锁后 source 和模板保持普通文本编辑流程，本地工作区明文落盘；不提供 chezmoi `.age` / `.asc` source 的透明编辑 |
 | 目标图标：chezmoi-template | 按需要选择，不作为核心缺口 | 图标可做可选集成；data 值说明已支持 completion.mask，默认全部遮盖，可按完整字段路径选择遮盖 |
 | Add / Forget / Update 等 CLI 入口：Telescope / Snacks 扩展 | Add 保留原规划，其余等具体工作流需要再加 | 简单包装命令的收益有限；优先补足模板编辑闭环，不把所有 CLI 子命令搬进插件 |

@@ -17,7 +17,7 @@ local host_namespace = vim.api.nvim_create_namespace("vimoi-host-diagnostics")
 local host_buffers = {}
 
 ---@param buf integer
----@param detach? boolean Stop native LSP attachments when disabling host diagnostics.
+---@param detach? boolean Retire host diagnostic state when its consumer stops.
 function M.clear_host(buf, detach)
   local state = host_buffers[buf]
   vim.diagnostic.reset(host_namespace, buf)
@@ -28,12 +28,6 @@ function M.clear_host(buf, detach)
     state.jobs = {}
     if detach then
       host_buffers[buf] = nil
-      if vim.api.nvim_buf_is_valid(state.output_buf) then
-        vim.bo[state.output_buf].buftype = "nofile"
-        for _, client in ipairs(vim.lsp.get_clients({ bufnr = state.output_buf })) do
-          vim.lsp.buf_detach_client(state.output_buf, client.id)
-        end
-      end
     end
   end
 end
@@ -129,7 +123,7 @@ local function update_host(buf, map)
   if previous and previous.map == map and previous.filetype == filetype and previous.output_buf == rendered then
     return
   end
-  M.clear_host(buf, vim.bo[rendered].filetype ~= filetype)
+  M.clear_host(buf, previous ~= nil and previous.filetype ~= filetype)
   local state = {
     output_buf = rendered,
     map = map,
@@ -137,15 +131,6 @@ local function update_host(buf, map)
     jobs = {},
   }
   host_buffers[buf] = state
-  -- Native LSP requires a normal buffer. Keep its identity and let didChange
-  -- replace diagnostics as it does for an ordinary edited file.
-  local activate = vim.bo[rendered].buftype ~= ""
-  vim.bo[rendered].buftype = ""
-  if vim.bo[rendered].filetype ~= filetype then
-    vim.bo[rendered].filetype = filetype
-  elseif activate then
-    vim.api.nvim_exec_autocmds("FileType", { buffer = rendered })
-  end
   -- Source-only changes can move mappings without changing output. LSP then
   -- sends no didChange/result, so reproject its retained diagnostics now.
   vim.diagnostic.set(host_namespace, buf, project(map, vim.diagnostic.get(rendered), filetype))
@@ -329,7 +314,7 @@ end
 
 ---Clear this module's diagnostics and invalidate outstanding host checks.
 ---@param buf integer
----@param detach? boolean Detach native host providers when their consumer stops.
+---@param detach? boolean Retire host diagnostic state when its consumer stops.
 function M.clear(buf, detach)
   vim.diagnostic.reset(namespace, buf)
   M.clear_host(buf, detach)
