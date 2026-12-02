@@ -8,7 +8,7 @@ README 使用 GIF 直接展示，MP4 保留原始清晰度。录制使用独立 
 | 脚本 | 内容 |
 | --- | --- |
 | [diff.tape](diff.tape) | 循环展开后的双向同步滚动、原生折叠、do/dp、插入位置选择与撤销 |
-| [readd.tape](readd.tape) | 双向同步滚动，批量写回静态修改并保留动态表达式 |
+| [readd.tape](readd.tape) | 双向同步滚动，批量写回静态修改并保留动态表达式；在 quickfix 中按 Enter 跳到待手动编辑的源码 |
 | [preview.tape](preview.tape) | 未保存模板实时预览、双向同步滚动、分支切换、撤销和错误恢复 |
 | [format.tape](format.tape) | 开着预览，一次调用缩进三层 gotmpl if，并将 Lua server 列表从每行几项展开为每行一项（Conform + StyLua）；保留动态表达式，单步撤销/重做 |
 | [highlighting.tape](highlighting.tape) | rendered 宿主高亮、未执行分支、撤销恢复及模板 action 背景 |

@@ -144,6 +144,17 @@ local ok, result = xpcall(function()
     else
       assert(source:find("notifications: false", 1, true))
       assert(source:find("{{ .name | quote }}", 1, true), "dynamic expression was lost")
+      local quickfix = vim.fn.getqflist({ title = 0, context = 0, items = 0, winid = 0 })
+      assert(
+        quickfix.title == "Vimoi re-add" and quickfix.context.source == source_buf and #quickfix.items == 1,
+        "unresolved dynamic edit was not listed in quickfix"
+      )
+      assert(quickfix.winid ~= 0, "unresolved quickfix list is not open")
+      assert(quickfix.items[1].bufnr == source_buf and quickfix.items[1].lnum == 2)
+      assert(
+        vim.api.nvim_get_current_buf() == source_buf and vim.api.nvim_win_get_cursor(0)[1] == 2,
+        "quickfix Enter did not jump to the source expression"
+      )
     end
   else
     assert(view and view.preview and not view.loading, "preview is not ready")
@@ -184,6 +195,7 @@ local ok, result = xpcall(function()
     choice_labels = observed.choice_labels,
     choice_preview = observed.choice_preview,
     choice_applied = observed.choice_applied,
+    quickfix = demo == "readd" and vim.fn.getqflist({ title = 0, items = 0 }) or nil,
   }
   return result
 end, debug.traceback)

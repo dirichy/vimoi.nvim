@@ -19,6 +19,9 @@ Source docs/demos/common/scroll.tape
 Type ":VimoiReAdd"
 Enter
 Sleep 1800ms
+# Jump from the unresolved edit in quickfix back to its source expression.
+Enter
+Sleep 600ms
 Type "zR"
 Sleep 1500ms
 Screenshot docs/demos/output/readd.png
