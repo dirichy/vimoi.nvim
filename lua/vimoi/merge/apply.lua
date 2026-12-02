@@ -45,7 +45,7 @@ end
 ---@field reasons VimoiSkippedHunk[]
 
 ---One implementation for re-add, single hunks and formatter output.
----All planning, choices and inference finish before the single source write.
+---All planning, choices and inference finish before applying source edits.
 ---@param source integer
 ---@param trace VimoiSourceMapTrace
 ---@param target string

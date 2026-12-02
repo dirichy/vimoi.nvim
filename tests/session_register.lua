@@ -130,6 +130,79 @@ end)
 api.nvim_buf_delete(queued, { force = true })
 api.nvim_buf_delete(source, { force = true })
 assert(not api.nvim_buf_is_valid(state.buf))
-print(
-  "session register: live/once/cached callbacks, errors, independent unsubscribe, cancellation and cleanup verified"
-)
+
+-- Subscriber failures must not interrupt publication or strand formatter recovery.
+source = api.nvim_create_buf(false, true)
+util.set_buffer_text(source, "one\n")
+state = sessions.update(source, assert(await(renderer.trace, "one\n")))
+local next_trace = assert(await(renderer.trace, "two\n"))
+local notify, messages = vim.notify, {}
+vim.notify = function(message)
+  messages[#messages + 1] = message
+end
+local healthy = 0
+sessions.register(source, function()
+  error("subscriber failure")
+end, { once = true, initial = false })
+sessions.register(source, function(rendered)
+  assert(rendered and sessions.is_current(source, rendered.map))
+  healthy = healthy + 1
+end, { once = true, initial = false })
+util.set_buffer_text(source, "two\n")
+local published, publish_error = pcall(sessions.update, source, next_trace)
+assert(published, publish_error)
+wait_for(function()
+  return #messages == 1
+end)
+assert(healthy == 1 and not next(state.subscribers))
+assert(messages[1]:find("subscriber failure", 1, true))
+
+-- Cached delivery uses the same exception boundary.
+sessions.register(source, function()
+  error("cached subscriber failure")
+end, { once = true })
+wait_for(function()
+  return #messages == 2
+end)
+assert(messages[2]:find("cached subscriber failure", 1, true) and not next(state.subscribers))
+
+sessions.register(source, function()
+  error("recovery subscriber failure")
+end, { once = true, initial = false })
+assert(sessions.edit_output(source, assert(state.map), function(output)
+  util.set_buffer_text(output, "three\n")
+end))
+wait_for(function()
+  return sessions.is_current(source, state.map) and #messages == 3
+end)
+assert(messages[3]:find("recovery subscriber failure", 1, true))
+assert(util.buffer_text(source) == "three\n" and util.buffer_text(state.buf) == "three\n")
+assert(not next(state.subscribers), "failed subscriber stranded the recovery subscription")
+
+-- A callback can start another output edit; other one-shot consumers must wait for its result.
+next_trace = assert(await(renderer.trace, "trigger\n"))
+local reentrant, received = 0, 0
+for _ = 1, 2 do
+  sessions.register(source, function(rendered)
+    reentrant = reentrant + 1
+    if reentrant == 1 then
+      assert(sessions.edit_output(source, assert(rendered.map), function(output)
+        util.set_buffer_text(output, "four\n")
+      end))
+    else
+      assert(sessions.is_current(source, rendered.map), "subscriber received a formatter draft")
+      received = received + 1
+    end
+  end, { once = true, initial = false })
+end
+util.set_buffer_text(source, "trigger\n")
+sessions.update(source, next_trace)
+assert(reentrant == 1, "publication continued after its mapping was invalidated")
+wait_for(function()
+  return sessions.is_current(source, state.map) and received == 1
+end)
+assert(util.buffer_text(state.buf) == "four\n" and not next(state.subscribers))
+assert(#messages == 3)
+vim.notify = notify
+api.nvim_buf_delete(source, { force = true })
+print("session register: live/once/cached callbacks, exception isolation, recovery, cancellation and cleanup verified")

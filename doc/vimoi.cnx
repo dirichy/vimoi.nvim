@@ -696,7 +696,9 @@ Ex 命令由 API 模块在 setup 时注册一次；仅加载模块不会注册�
 读取快照。使用方通过 session.register(source, callback, opts) 注册；持续更新和
 once=true 的单次等待共用一张回调表，initial=false 可跳过缓存结果的首次通知。
 callback 接收 output/error 结果；返回的 stop() 注销当前使用方，stop(true) 同时取消
-该 source 正在运行或排队的渲染。诊断/高亮的自动订阅及 FileType、卸载和配置切换也由 source session 管理，
+该 source 正在运行或排队的渲染。订阅回调异常单独报告，不中断其他回调，缓存首次通知
+和单次订阅也遵循相同规则。回调使 map 失效或被替换时，剩余回调等待后续发布，不接收
+formatter 草稿。诊断/高亮的自动订阅及 FileType、卸载和配置切换也由 source session 管理，
 editor/diagnostic.lua 负责诊断展示、清理及宿主 provider 管理；宿主诊断通过 output buffer 的元数据查找 source。
 缓存键包括 changedtick、endofline、source 路径和上下文版本；source 卸载时
 释放 output，最后一个使用方关闭时取消等待中的任务。
@@ -705,9 +707,11 @@ source_map.restore 无须再次执行即可还原完整输出和 byte 映射。
 
 render.edit_output 统一负责 output 编辑回调、re-add 规划及提交。回调返回前必须完成编辑，
 但同步 formatter 内部可能等待。执行期间 session.editing 让映射暂不可用并暂停 output
-刷新，拒绝重入。source/上下文变化时取消提交；等待期间被消耗的源码刷新会重新调度。
-规划拒绝 skipped/歧义位置，推算输出必须与完整候选一致。失败恢复 output；成功以一次
-undo 写入 source 并发布新映射。原生 LSP 变更同步始终保持绑定。
+刷新，拒绝重入。source/上下文变化时取消提交。atomic 规划拒绝 skipped/歧义位置，
+推算输出必须与完整候选一致。接受的 source 修改合为一次 undo。无论成功或失败，
+收尾均锁定 output、使旧 map 失效，通过单次订阅从当前 source 调度刷新，无持续订阅者
+时也会执行。骨架未变时复用执行缓存，仅重建成功后发布新映射，重建失败保持失效。
+output buffer 身份和原生 LSP 变更同步绑定保持不变。
 
 `require("vimoi.render.source_map")` 统一负责模板解析、哨兵渲染及源码与输出的位置映射，
 包括增量语法缓存、渲染结果复用及字面槽位和动态输出的区域映射。
@@ -869,8 +873,9 @@ require("vimoi.api").format({opts})
     filetype 配置（包括 LSP 策略），LSP 使用已绑定的一个 client。仅同步全文格式化，
     不支持任意回调或区域选项。mode 与 re-add 相同：atomic 整组成功或全取消；
     interactive 逐项选择落点，剩余项聚焦 quickfix；partial 仅接受无歧义修改并通知，
-    不询问、不打开 quickfix。部分模式恢复为接受修改的预测 output，而非完整 formatter
-    草稿，可能只完成部分格式化。mode 可按次覆盖 setup.format.mode。
+    不询问、不打开 quickfix。部分模式仅保留接受的 source 修改，可能只完成部分格式化。
+    无论成功或失败，output 均从当前 source 异步刷新，宿主功能等待新映射后恢复；
+    preview 在重建完成前可能短暂显示 formatter 草稿。mode 可按次覆盖 setup.format.mode。
     交互选择通过 getchar 等待按键，结束后检查 source/output/上下文变化并取消过期写回。
     先执行 host，失败则停止 gotmpl；若 gotmpl 失败，已成功的 host 修改保留。
     组合成功共用一次 undo，不保存文件。有修改返回 true，无修改返回 false，

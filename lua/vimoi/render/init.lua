@@ -25,7 +25,7 @@ local cli = require("vimoi.core.cli")
 ---@class VimoiSourceSession
 ---@field buf integer Read-only rendered buffer shared by all consumers.
 ---@field views table<VimoiTemplateView, boolean> Attached window views.
----@field editing? boolean Output callback is running, possibly waiting for a synchronous formatter.
+---@field editing? boolean Formatter or merge choice is pending; consumers cannot use output.
 ---@field map? VimoiOutputMap Last successful mapping; complete text stays in buffers.
 ---@field subscribers table<function, VimoiSessionOptions> Output-change callbacks.
 ---@field automatic? fun(cancel_render?: boolean) Combined automatic subscription.
@@ -39,7 +39,7 @@ local cli = require("vimoi.core.cli")
 ---@field init? boolean
 ---@field context_generation? integer Execution cache version, including failures.
 ---@field rendered_skeleton? string Cached execution of skeleton.
----@field error? string Current render failure; map/output retain the last success.
+---@field error? string Current render failure; no mapping is current while this is set.
 ---@field request? table Identity of the current render request.
 ---@field cancelled? boolean Explicit cancellation also blocks a queued render.
 ---@field validate boolean
@@ -152,16 +152,32 @@ function M.snapshot(source)
   return snapshot
 end
 
+local function deliver(state, callback, err)
+  local opts = state.subscribers[callback]
+  if not opts then
+    return
+  end
+  if opts.once then
+    state.subscribers[callback] = nil
+  end
+  local ok, callback_error = pcall(callback, not err and state or nil, err or state.error)
+  if not ok then
+    -- Reporting is deferred too, so custom notification handlers cannot interrupt publication.
+    vim.schedule(function()
+      util.notify(tostring(callback_error), "render callback", vim.log.levels.ERROR)
+    end)
+  end
+end
+
 -- Snapshot callbacks so registering/unregistering inside a callback is safe.
 local function publish(state, err)
+  local map = state.map
   for _, callback in ipairs(vim.tbl_keys(state.subscribers)) do
-    local opts = state.subscribers[callback]
-    if opts then
-      if opts.once then
-        state.subscribers[callback] = nil
-      end
-      callback(not err and state or nil, err or state.error)
+    -- A callback may start another edit or publish a newer mapping.
+    if state.editing or state.map ~= map then
+      return
     end
+    deliver(state, callback, err)
   end
 end
 
@@ -231,6 +247,7 @@ end
 
 ---Run an output formatter, then use the shared merge implementation.
 ---Consumers stay suspended while a formatter or interactive choice is pending.
+---Afterwards invalidate output and rebuild from current source through the session.
 ---@param source integer
 ---@param map VimoiOutputMap Request snapshot.
 ---@param edit fun(output: integer): boolean?, string? # Return false/error to cancel.
@@ -250,7 +267,6 @@ function M.edit_output(source, map, edit, opts)
   local state = M.get(source)
   local trace = assert(M.snapshot(source))
   local output = state.buf
-  local readonly, modifiable, modified = vim.bo[output].readonly, vim.bo[output].modifiable, vim.bo[output].modified
   local result, issues, output_tick
   local function valid()
     return buffers[source] == state
@@ -290,27 +306,24 @@ function M.edit_output(source, map, edit, opts)
     if not result then
       error(merge_error or "output edit cancelled", 0)
     end
-    -- Partial modes keep only accepted edits, never the rejected formatter draft.
-    if util.buffer_text(output) ~= result.trace.output then
-      util.set_buffer_text(output, result.trace.output)
-    end
   end)
+  state.map = nil
+  if api.nvim_buf_is_loaded(output) then
+    vim.bo[output].modifiable, vim.bo[output].readonly, vim.bo[output].modified = false, true, false
+  end
   state.editing = nil
+  if buffers[source] == state and api.nvim_buf_is_loaded(source) then
+    -- Keep recovery active even when no persistent consumer is registered.
+    M.register(source, function(_, refresh_error)
+      if refresh_error then
+        util.notify(refresh_error, "output", vim.log.levels.ERROR)
+      end
+    end, { once = true, initial = false })
+    assert(state.check)(true)
+  end
   if not ok then
-    local restored, restore_error = pcall(util.set_buffer_text, output, trace.output)
-    if api.nvim_buf_is_loaded(output) then
-      vim.bo[output].modifiable, vim.bo[output].readonly, vim.bo[output].modified = modifiable, readonly, modified
-    end
-    if api.nvim_buf_is_loaded(source) and not current(source, state) and state.check then
-      state.check(true)
-    end
-    if not restored then
-      return nil, tostring(err) .. "; output restore failed: " .. tostring(restore_error), issues
-    end
     return nil, tostring(err), issues
   end
-  vim.bo[output].modifiable, vim.bo[output].readonly, vim.bo[output].modified = modifiable, readonly, modified
-  M.update(source, result.trace)
   return #result.edits > 0, nil, result.reasons, result.edits
 end
 
@@ -668,10 +681,7 @@ function M.register(source, callback, opts)
         return
       end
       if current(source, state) then
-        if opts.once then
-          state.subscribers[callback] = nil
-        end
-        callback(state)
+        deliver(state, callback)
       else
         refresh(source)
       end

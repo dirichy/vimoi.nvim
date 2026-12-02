@@ -928,6 +928,10 @@ Consumers use session.register(source, callback, opts). The same callback regist
 serves live consumers and once=true waits; initial=false skips cached delivery.
 Callbacks receive output/error results. The returned stop() unregisters one
 consumer; stop(true) also cancels that source's running or queued render.
+Subscriber exceptions are reported separately and do not interrupt other callbacks,
+including cached and one-shot delivery.
+If a callback invalidates or replaces the map, remaining callbacks wait for the
+next publication instead of receiving a formatter draft.
 Automatic diagnostic/highlight subscriptions and their FileType/unload/config
 transitions also belong to the source session; editor/diagnostic.lua presents results and manages host providers.
 Host diagnostics resolve source identity through the output buffer's metadata.
@@ -943,10 +947,13 @@ render.edit_output owns the output editing callback, re-add planning and commit.
 The callback must finish edits before returning, but synchronous formatters may
 wait internally. While it runs, session.editing makes mappings unavailable and
 pauses output refreshes. Re-entrancy is rejected. Source/context changes cancel
-commit; consumed source refreshes are rescheduled. Planning rejects skipped or
-ambiguous placements and requires the inferred output to equal the complete
-result. Failure restores output; success writes source as one undo step and
-publishes the inferred map. Native LSP change tracking stays attached.
+commit. Atomic planning rejects skipped or ambiguous placements and requires
+the inferred output to equal the complete result. Accepted source edits share
+one undo step. After success or failure, output is locked, the old map is
+invalidated, and a one-shot subscription schedules a refresh from current source,
+even without live consumers. An unchanged skeleton reuses its cached execution.
+Only a successful rebuild publishes a new map; rebuild errors leave it invalid.
+Output buffer identity and native LSP change tracking stay attached.
 
 `require("vimoi.render.source_map")` owns template parsing, sentinel rendering, and
 source-to-output mappings, including incremental syntax and render reuse.
@@ -1164,8 +1171,10 @@ require("vimoi.api").format({opts})
     interactive asks about choices,
     applies accepted edits, then focuses quickfix for unresolved edits. partial
     applies only unambiguous edits and notifies; no picker or quickfix.
-    Partial modes retain only accepted source edits and their predicted output,
-    not the formatter draft; the host result may be only partly formatted.
+    Partial modes retain only accepted source edits; the host result may be only
+    partly formatted. After success or failure, rendered output refreshes
+    asynchronously from current source. Host features wait for the new mapping;
+    preview may briefly show the formatter draft until rebuilding completes.
     opts.mode overrides setup.format.mode. Choices can complete asynchronously;
     source/output/context changes during a wait cancel the operation.
     Host runs first; failure stops gotmpl. If gotmpl fails, successful host edits

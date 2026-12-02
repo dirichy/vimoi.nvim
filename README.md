@@ -299,8 +299,9 @@ Optional `host.timeout_ms` overrides the provider's normal timeout.
 
 Host formatting uses the same three merge modes described above. The default
 atomic mode requires the complete result to map back to static text; otherwise
-it cancels and restores output. Interactive/partial modes retain only accepted
-source edits and their predicted output, so the result may be partly formatted.
+it cancels. Interactive/partial modes retain only accepted source edits, so the
+result may be partly formatted. After success or failure, rendered output refreshes
+asynchronously from current source; host features wait for the new mapping.
 Interactive mode lists unresolved edits in quickfix. Override setup per call with
 `format({ mode = "interactive" })`. Source or rendering-context changes during a
 wait also cancel it. Files are not saved.

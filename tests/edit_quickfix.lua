@@ -43,7 +43,7 @@ assert(actions.readd().skipped == 0)
 assert(vim.fn.getqflist({ title = 0 }).title == "Other tool" and #vim.fn.getqflist() == 1)
 require("vimoi.compare").close(assert(require("vimoi.compare").current()))
 
--- Host formatting rolls back all text, but exposes every mapping failure in source.
+-- Rejected host formatting preserves source and rebuilds output before retrying.
 source = api.nvim_create_buf(true, false)
 api.nvim_set_current_buf(source)
 util.set_buffer_text(source, original)
@@ -60,10 +60,22 @@ package.loaded.conform = {
   end,
 }
 assert(actions.format({ buf = source, gotmpl = false, host = { provider = "conform" } }) == nil)
+assert(
+  vim.wait(3000, function()
+    return sessions.is_current(source, state.map)
+  end, 5),
+  "rejected formatter output did not rebuild"
+)
 assert(util.buffer_text(source) == original and util.buffer_text(state.buf) == output, "failed format wrote text")
 assert(vim.fn.getqflist({ title = 0 }).title == "Other tool", "atomic format changed quickfix")
 assert(actions.format({ buf = source, gotmpl = false, mode = "interactive", host = { provider = "conform" } }))
 assert(util.buffer_text(source) == original:gsub("short", "long"))
+assert(
+  vim.wait(3000, function()
+    return sessions.is_current(source, state.map)
+  end, 5),
+  "partial formatter output did not rebuild"
+)
 assert(util.buffer_text(state.buf) == output:gsub("short", "long"), "partial format kept rejected output")
 list = vim.fn.getqflist({ title = 0, items = 0, context = 0 })
 assert(list.title == "Vimoi format" and #list.items == 2, vim.inspect(list))
@@ -75,5 +87,5 @@ reject = false
 assert(actions.format({ buf = source, gotmpl = false, mode = "interactive", host = { provider = "conform" } }) == false)
 assert(#vim.fn.getqflist() == 0)
 print(
-  "Edit quickfix: partial re-add positions, all rejected hunks, native navigation, rollback, ownership and clearing verified"
+  "Edit quickfix: partial re-add positions, rejected hunks, native navigation, source recovery, ownership and clearing verified"
 )

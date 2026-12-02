@@ -20,6 +20,12 @@ local conform = require("conform")
 conform.setup({ formatters_by_ft = { lua = { "stylua" } } })
 assert(require("vimoi.api").format({ buf = buf, gotmpl = false, host = { provider = "conform" } }))
 assert(util.buffer_text(buf) == 'local x = 1\n{{ "-- generated" }}\n')
+assert(
+  vim.wait(3000, function()
+    return sessions.is_current(buf, state.map)
+  end, 5),
+  "Conform output did not rebuild"
+)
 assert(util.buffer_text(state.buf) == "local x = 1\n-- generated\n")
 assert(sessions.is_current(buf, state.map))
 assert(vim.bo[state.buf].filetype == "lua", "host filetype was not prepared for the formatter")

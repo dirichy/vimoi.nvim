@@ -275,8 +275,9 @@ Conform 沿用 rendered buffer 的宿主 filetype 配置，LSP 使用已绑定�
 多个匹配时通过 `name` 选择。`host.timeout_ms` 可覆盖 provider 的默认超时。
 
 host 使用上文相同的三种合并模式。默认原子模式要求完整结果都能写回静态文本，否则整次
-取消并恢复 output。交互/部分模式只保留接受的 source 修改及相应渲染结果，可能仅完成部分
-格式化；交互模式将未解决项放入 quickfix。单次 `format({ mode = "interactive" })` 可覆盖
+取消。交互/部分模式只保留接受的 source 修改，可能仅完成部分格式化。无论成功或失败，
+output 均从当前 source 异步刷新，宿主功能等待新映射后恢复。
+交互模式将未解决项放入 quickfix。单次 `format({ mode = "interactive" })` 可覆盖
 setup 默认值。等待期间源码或渲染上下文变化也会取消，不自动保存。
 先执行 host，再整理 gotmpl；host 失败会停止后续步骤。若模板缩进失败，已成功的 host
 修改保留。组合成功时共用一次 undo。

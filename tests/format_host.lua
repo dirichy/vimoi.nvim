@@ -5,6 +5,14 @@ local sessions = require("vimoi.render")
 local source_map = require("vimoi.render.source_map")
 local await = dofile("tests/helpers/await.lua")
 local api = require("vimoi.api")
+local function settle(buf, state)
+  assert(
+    vim.wait(3000, function()
+      return sessions.is_current(buf, state.map)
+    end, 5),
+    "formatted output did not rebuild"
+  )
+end
 local function fixture()
   local buf = vim.api.nvim_create_buf(false, true)
   local source = "{{if true}}\nlocal x=1\n{{end}}\n"
@@ -31,6 +39,7 @@ package.loaded.conform = {
 local buf, state, source = fixture()
 assert(api.format({ buf = buf, gotmpl = false, host = { provider = "conform" } }))
 assert(util.buffer_text(buf) == source:gsub("local x=1", "local x = 1"))
+settle(buf, state)
 assert(api.format({ buf = buf, gotmpl = false, host = { provider = "conform" } }) == false)
 assert(not pcall(api.format, function() end), "public API still accepts arbitrary callbacks")
 assert(not pcall(api.format, { host = { provider = "other" } }))
@@ -46,6 +55,7 @@ assert(util.buffer_text(buf) == source, "combined formatting did not share an un
 buf, state, source = fixture()
 fail = true
 assert(api.format({ buf = buf, host = { provider = "conform" } }) == nil)
+settle(buf, state)
 assert(util.buffer_text(buf) == source and util.buffer_text(state.buf) == assert(sessions.snapshot(buf)).output)
 fail = false
 local before_calls = calls
@@ -55,6 +65,7 @@ assert(api.format({ buf = buf, gotmpl = false, host = false }) == false)
 buf, state, source = fixture()
 assert(api.format({ buf = buf, gotmpl = false, host = { provider = "conform" } }))
 assert(util.buffer_text(buf) == source:gsub("local x=1", "local x = 1"))
+settle(buf, state)
 -- LSP failures are returned to the re-add transaction, rather than only notified.
 local clients = vim.lsp.get_clients
 local response = { err = { message = "server failure" } }
@@ -74,8 +85,10 @@ end
 local opts = { buf = buf, gotmpl = false, host = { provider = "lsp", name = "chosen", timeout_ms = 1234 } }
 local before = util.buffer_text(buf)
 assert(api.format(opts) == nil and util.buffer_text(buf) == before)
+settle(buf, state)
 response = nil
 assert(api.format(opts) == nil and util.buffer_text(buf) == before)
+settle(buf, state)
 response = { result = {} }
 assert(api.format(opts) == false)
 vim.lsp.get_clients = clients

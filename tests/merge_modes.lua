@@ -9,6 +9,14 @@ local target_text =
   trace.output:gsub("left=old", "left=new"):gsub("alice", "bob"):gsub("inside=true\n", "inside=true\nadded=true\n")
 local source, target, state, view
 local choices = 0
+local function settle()
+  assert(
+    vim.wait(3000, function()
+      return sessions.is_current(source, state.map)
+    end, 5),
+    "formatted output did not rebuild"
+  )
+end
 vim.fn.getchar = function()
   choices = choices + 1
   return string.byte("a")
@@ -95,6 +103,8 @@ package.loaded.conform = {
 for _, mode in ipairs({ "atomic", "partial", "interactive" }) do
   fixture(false)
   local result = actions.format({ buf = source, mode = mode, gotmpl = false, host = { provider = "conform" } })
+  assert(state.map == nil)
+  settle()
   if mode == "atomic" then
     assert(result == nil and choices == 0)
     assert(util.buffer_text(source) == original and util.buffer_text(state.buf) == trace.output)
@@ -119,6 +129,7 @@ end
 assert(actions.format({ buf = source, mode = "interactive", gotmpl = false, host = { provider = "conform" } }))
 assert(state.editing == nil)
 assert(util.buffer_text(source):find("added=true", 1, true))
+settle()
 assert(sessions.is_current(source, state.map) and not vim.bo[state.buf].modifiable)
 
 -- Setup values are defaults; per-call modes override without mutation.
@@ -126,6 +137,7 @@ fixture(false)
 require("vimoi").config.format.mode = "partial"
 assert(not actions.format({ buf = source, mode = "atomic", gotmpl = false, host = { provider = "conform" } }))
 assert(util.buffer_text(source) == original and require("vimoi").config.format.mode == "partial")
+settle()
 assert(actions.format({ buf = source, gotmpl = false, host = { provider = "conform" } }))
 fixture(true)
 require("vimoi").config.readd.mode = "partial"

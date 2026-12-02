@@ -34,6 +34,12 @@ assert(require("vimoi.api").format({
   host = { provider = "lsp", name = "vimoi-test-lua", timeout_ms = 10000 },
 }))
 assert(util.buffer_text(buf) == 'local x = 1\n{{ "-- generated" }}\n')
+assert(
+  vim.wait(3000, function()
+    return sessions.is_current(buf, state.map)
+  end, 5),
+  "LSP formatter output did not rebuild"
+)
 assert(util.buffer_text(state.buf) == "local x = 1\n-- generated\n")
 assert(sessions.is_current(buf, state.map))
 -- The same persistent output client serves source-position hover.

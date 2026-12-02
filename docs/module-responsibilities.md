@@ -367,12 +367,18 @@ hover 在 tag 内通过 source_map.first_tag_output 查询相邻字面量哨兵�
 wrapper 报告未写回项，render 不管理 UI。
 
 `merge/apply.lua` 是 re-add、单 hunk put/get 与 host format 共用的唯一合并入口：
-规划、按 atomic/interactive/partial 处理 choice、转义并重建 map，最后一次写回 source。
+规划、按 atomic/interactive/partial 处理 choice、转义并重建 map，校验通过后分段写回 source。
 交互选择由 `merge/choice.lua` 定位 source 候选及 target hunk、用原生 zv 展开折叠；
 独立浮窗复用 source buffer，用 inline extmark 显示落点标签；固定顶部区域用临时
 scratch buffer 展示提示和高亮的待插入内容。两区边框拼接，不依赖原 source 窗口尺寸。
 原生 getchar 读取标签后关闭浮窗、清理标记（包括 Esc/Ctrl-C），顶部 buffer 随窗口销毁；
 共享合并入口再检查快照，其他模式不显示标签。
-render.edit_output 只暂存 formatter 草稿、保护消费者并恢复 accepted output，复用相同合并
-入口，不再另写全成功判断。格式化的 mode 可由 setup 及单次 opts 覆盖，默认 atomic。
+render.edit_output 暂存 formatter 草稿并保护消费者，复用相同合并入口。收尾统一锁定
+output 并使旧 map 失效，使用单次订阅从当前 source 调度异步刷新，无持续订阅者也会恢复。
+刷新沿用 session 的骨架执行缓存，保留 output buffer 和 LSP 绑定；成功后发布新映射，
+失败时保持失效。等待期间 preview 可能显示草稿，映射消费者暂停使用 output。
+session 统一处理订阅回调的单次注销和异常报告；某个消费者抛错不会中断其余通知，
+缓存首次通知也复用相同路径，避免恢复订阅因其他消费者异常而残留。
+回调内再次编辑或发布新 map 时停止本轮通知，尚未通知的单次订阅保留到后续发布。
+格式化的 mode 可由 setup 及单次 opts 覆盖，默认 atomic。
 quickfix 由交互模式的 wrapper 报告，不属于合并核心。
