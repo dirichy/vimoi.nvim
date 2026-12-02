@@ -13,7 +13,7 @@ README 使用 GIF 直接展示，MP4 保留原始清晰度。录制使用独立 
 | [format.tape](format.tape) | 开着预览，一次调用缩进三层 gotmpl if，并将 Lua server 列表从每行几项展开为每行一项（Conform + StyLua）；保留动态表达式，单步撤销/重做 |
 | [highlighting.tape](highlighting.tape) | rendered 宿主高亮、未执行分支、撤销恢复及模板 action 背景 |
 | [completion.tape](completion.tape) | 真实 blink.cmp 菜单：data、函数、局部变量、路径和块 snippet |
-| [diagnostics.tape](diagnostics.tape) | 模板语法及执行错误，nvim-lint + luac 宿主诊断及修复 |
+| [diagnostics.tape](diagnostics.tape) | 模板错误与真实 LuaLS 宿主诊断、K hover 文档、blink 函数补全 |
 | [dependencies.tape](dependencies.tape) | 保存共享模板和配置数据后刷新已有预览，以及手动刷新 |
 | [navigation.tape](navigation.tape) | source/target 切换保留未保存修改，gf 共享模板/include、gF 行号、真实 vim-matchup 的 % |
 | [plain.tape](plain.tape) | 普通 source 的目标类型识别、原生 do、未保存 target 的 ReAdd 与撤销 |
@@ -24,8 +24,8 @@ README 使用 GIF 直接展示，MP4 保留原始清晰度。录制使用独立 
 
 README 中的主要交互功能均有对应实录；配置选项和所有路径写法不逐一单独成片。
 路径实录覆盖共享模板、include、受管理 destination 的行号定位和块匹配；glob picker、
-symlink 路径及原生跳转回退仍由测试覆盖。LSP 与 nvim-lint 的宿主诊断展示相同，
-这套实录使用真实 nvim-lint；chezmoi merge 外部编辑器流程不另录。
+symlink 路径及原生跳转回退仍由测试覆盖。这套实录使用真实 LuaLS；nvim-lint 由集成测试覆盖，
+chezmoi merge 外部编辑器流程不另录。
 
 顶部只展示 diff、静态写回和 preview 三段主演示；其余实录放在 README
 对应功能介绍中，另外两种高亮模式提供 MP4 链接；全部十四个场景参与构建和发布。高亮配置在启动时一次传入，不在回放中重复 setup。
@@ -81,7 +81,7 @@ Lua 测试支持 Neovim 0.11+，可通过 `--nvim /path/to/nvim` 选择版本；
 ## 依赖
 
 Python 3、VHS、ttyd、FFmpeg（含 ffprobe）、Chromium / Google Chrome、Neovim 0.12+、chezmoi，
-以及 JetBrainsMono Nerd Font Mono 字体。诊断场景还需要 luac，宿主格式化场景需要 StyLua。缺少工具时先安装。
+以及 JetBrainsMono Nerd Font Mono 字体。诊断场景需要 lua-language-server 3.19.2，宿主格式化场景需要 StyLua。缺少工具时先安装。
 
 录制需要 gotmpl / YAML / Lua parser 及 highlights query。完整 Lua 测试所需语言统一列在
 [tests/parsers.txt](../../tests/parsers.txt)，包含 HTML/Markdown 等宿主和注入语言。CI 安装脚本与
@@ -91,9 +91,8 @@ Python 3、VHS、ttyd、FFmpeg（含 ffprobe）、Chromium / Google Chrome、Neo
 | --- | --- | --- |
 | folke/tokyonight.nvim | 全部 | `VIMOI_DEMO_TOKYONIGHT` |
 | NStefan002/screenkey.nvim | 全部 | `VIMOI_DEMO_SCREENKEY` |
-| Saghen/blink.cmp | completion；Lua matcher | `VIMOI_DEMO_BLINK` |
+| Saghen/blink.cmp | completion、diagnostics；Lua matcher | `VIMOI_DEMO_BLINK` |
 | stevearc/conform.nvim | format；真实 StyLua formatter | `VIMOI_DEMO_CONFORM` |
-| mfussenegger/nvim-lint | diagnostics；luac provider | `VIMOI_DEMO_LINT` |
 | andymass/vim-matchup | navigation；真实 % 块匹配 | `VIMOI_DEMO_MATCHUP` |
 | folke/snacks.nvim | diff；placement choice picker | `VIMOI_DEMO_PICKER` |
 

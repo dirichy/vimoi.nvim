@@ -142,9 +142,9 @@ Set `render.debounce` to change the default 500ms wait for structural or renderi
 literal-only edits reuse the cached skeleton immediately.
 See `:help vimoi-highlighting` and `:help vimoi-diagnostics`.
 
-![Template errors and host diagnostics projected back to source, followed by repair](https://github.com/dirichy/vimoi.nvim/releases/download/demos/diagnostics.gif)
+![Template and LuaLS diagnostics, host hover documentation and blink function completion](https://github.com/dirichy/vimoi.nvim/releases/download/demos/diagnostics.gif)
 
-[Full-resolution diagnostics demo (MP4)](https://github.com/dirichy/vimoi.nvim/releases/download/demos/diagnostics.mp4)
+[Full-resolution host LSP demo (MP4)](https://github.com/dirichy/vimoi.nvim/releases/download/demos/diagnostics.mp4)
 
 ## Completion
 

@@ -4,7 +4,6 @@ local root = vim.fn.tempname()
 local demo = vim.env.VIMOI_DEMO or "preview"
 local deps = {
   blink = "blink.cmp",
-  lint = "nvim-lint",
   conform = "conform.nvim",
   matchup = "vim-matchup",
   picker = "snacks.nvim",
@@ -12,8 +11,7 @@ local deps = {
 for key, directory in pairs(deps) do
   local path = vim.env["VIMOI_DEMO_" .. key:upper()] or vim.fn.stdpath("data") .. "/lazy/" .. directory
   if
-    (key == "blink" and demo == "completion")
-    or (key == "lint" and demo == "diagnostics")
+    (key == "blink" and (demo == "completion" or demo == "diagnostics"))
     or (key == "conform" and demo == "format")
     or (key == "matchup" and demo == "navigation")
     or (key == "picker" and demo == "diff")
@@ -93,7 +91,7 @@ local titles = {
   diff = "Template diff",
   readd = "Static write-back",
   completion = "Completion",
-  diagnostics = "Template / host diagnostics",
+  diagnostics = "Host LSP / diagnostics, hover and completion",
   highlighting = "Host highlighting",
   dependencies = "Dependency refresh",
   navigation = "Source / target, gf / gF and %",
@@ -157,6 +155,23 @@ vim.api.nvim_create_autocmd({ "BufEnter", "CursorMoved" }, {
     end
   end,
 })
+if demo == "diagnostics" then
+  observed.hovers = {}
+  vim.api.nvim_create_autocmd("WinNew", {
+    callback = function()
+      vim.schedule(function()
+        for _, win in ipairs(vim.api.nvim_list_wins()) do
+          if vim.api.nvim_win_get_config(win).relative ~= "" then
+            local text = table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, -1, false), "\n")
+            if text:find("upper", 1, true) and text:find("string", 1, true) then
+              observed.hovers[#observed.hovers + 1] = text
+            end
+          end
+        end
+      end)
+    end,
+  })
+end
 -- g: tables are copied by the API; retain the live observations for verification.
 _G.vimoi_demo_observed = observed
 ---@type { cancelled: boolean }?
@@ -221,11 +236,13 @@ if demo == "completion" then
     '{{ template "settings.yaml" . }}',
     "",
   }, source)
+end
+if demo == "completion" or demo == "diagnostics" then
   require("blink.cmp").setup({
     fuzzy = { implementation = "lua", frecency = { enabled = false } },
     keymap = { preset = "default" },
     completion = {
-      documentation = { auto_show = true, auto_show_delay_ms = 0 },
+      documentation = { auto_show = demo == "completion", auto_show_delay_ms = 0 },
       accept = { auto_brackets = { enabled = false } },
     },
     sources = {
@@ -235,7 +252,8 @@ if demo == "completion" then
     cmdline = { enabled = false },
     signature = { enabled = false },
   })
-elseif demo == "format" then
+end
+if demo == "format" then
   require("conform").setup({
     formatters_by_ft = { lua = { "stylua" } },
     formatters = { stylua = { prepend_args = { "--indent-type", "Spaces", "--indent-width", "2" } } },
@@ -246,13 +264,28 @@ elseif demo == "format" then
 elseif demo == "diagnostics" then
   source = source_root .. "/app.lua.tmpl"
   vim.fn.writefile({
-    "-- Template and rendered-Lua diagnostics",
+    "-- Real LuaLS on rendered Lua",
+    "-- Space e: diagnostic | K: hover | Ctrl-y: accept",
     "local name = {{ .name | quote }}",
-    'local count = {{ "1" }}',
-    "print(name, count)",
+    "local message = string.upper(name)",
+    "print(message)",
   }, source)
-  require("lint").linters_by_ft = { lua = { "luac" } }
+  vim.lsp.config("vimoi_demo_lua", {
+    cmd = { "lua-language-server", "--logpath=" .. root .. "/luals-logs", "--metapath=" .. root .. "/luals-meta" },
+    filetypes = { "lua" },
+    root_dir = function(_, on_dir)
+      on_dir(source_root)
+    end,
+    capabilities = require("blink.cmp").get_lsp_capabilities(),
+    -- LuaLS function snippets attach a command; this demo keeps Vimoi's command filter.
+    settings = { Lua = { workspace = { checkThirdParty = false }, completion = { callSnippet = "Disable" } } },
+  })
+  vim.lsp.enable("vimoi_demo_lua")
   vim.diagnostic.config({ virtual_text = true, signs = false, update_in_insert = false })
+  vim.keymap.set("n", "K", function()
+    require("vimoi.api").hover({ border = "rounded" })
+  end, { desc = "Host LSP hover" })
+  vim.keymap.set("n", "<leader>e", vim.diagnostic.open_float, { desc = "Show diagnostics" })
 elseif demo == "navigation" then
   vim.fn.mkdir(source_root .. "/.chezmoitemplates", "p")
   vim.fn.writefile(

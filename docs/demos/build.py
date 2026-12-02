@@ -32,8 +32,8 @@ if not args.readme_only:
         parser.error("install Chromium or Google Chrome for VHS")
     if "format" in selected and not shutil.which("stylua"):
         parser.error("install stylua for real host formatting")
-    if "diagnostics" in selected and not shutil.which("luac"):
-        parser.error("install luac for real host diagnostics")
+    if "diagnostics" in selected and not shutil.which("lua-language-server"):
+        parser.error("install lua-language-server for real host LSP interactions")
     family = subprocess.check_output(["fc-match", "-f", "%{family}", "JetBrainsMono Nerd Font Mono"], text=True)
     if family.split(",")[0] != "JetBrainsMono Nerd Font Mono":
         parser.error(f"install JetBrainsMono Nerd Font Mono; fontconfig currently selects {family}")

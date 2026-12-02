@@ -102,16 +102,31 @@ local ok, result = xpcall(function()
     assert(source:find("$greeting", 1, true) and source:find('"settings.yaml"', 1, true))
     assert(source:find("{{%-? if ") and source:find("{{%-? end }}"), "block snippet did not expand")
   elseif demo == "diagnostics" then
-    local template_error, host_error = false, false
-    for message in pairs(observed.diagnostics) do
-      template_error = template_error or message:find("[gotmpl]", 1, true) ~= nil
-      host_error = host_error or message:find("[host:lua]", 1, true) ~= nil
-    end
-    assert(template_error, "no actual template diagnostic was shown")
-    assert(host_error, "no actual host diagnostic was shown")
-    assert(observed.host_lines[2], "generated Lua error did not map back to line 3")
-    assert(observed.host_lines[4], "literal Lua error did not map back to line 5")
-    assert(#vim.diagnostic.get(source_buf) == 0, "repaired source still has diagnostics")
+    assert(
+      vim.iter(vim.tbl_keys(observed.diagnostics)):any(function(message)
+        return message:find("[gotmpl]", 1, true) ~= nil
+      end),
+      "template diagnostic was not displayed"
+    )
+    assert(observed.host_lines[3], "LuaLS diagnostic did not project to the edited source line")
+    assert(#observed.hovers > 0, "host hover documentation was not displayed")
+    assert(observed.completion_menus >= 1, "host blink completion menu never opened")
+    assert(
+      source:find("local message = string.lower(name)", 1, true),
+      "host function completion did not preserve its argument"
+    )
+    assert(source:find("{{ .name | quote }}", 1, true), "host completion changed the template expression")
+    assert(vim.bo[source_buf].modified, "completion unexpectedly saved source")
+    assert(#vim.diagnostic.get(source_buf) == 0, "completed source still has diagnostics")
+    local disk_source = table.concat(vim.fn.readfile(fixture.source), "\n")
+    assert(
+      disk_source:find("local message = string.upper(name)", 1, true) and disk_source ~= source,
+      "demo changed the disk fixture"
+    )
+    local state = require("vimoi.render").get(source_buf)
+    local clients = vim.lsp.get_clients({ bufnr = state.buf, name = "vimoi_demo_lua" })
+    assert(#clients == 1 and clients[1].initialized, "real host LuaLS was not attached")
+    assert(#vim.lsp.get_clients({ bufnr = source_buf }) == 0, "LuaLS attached to the template instead of output")
   elseif demo == "diff" or demo == "readd" then
     assert(view and not view.preview and not view.loading, "file diff is not ready")
     if demo == "diff" then
@@ -157,11 +172,12 @@ local ok, result = xpcall(function()
     visits = vim.tbl_keys(observed.visits),
     matches = vim.tbl_keys(observed.matches),
     format_states = observed.format_states,
+    hovers = observed.hovers,
   }
   return result
 end, debug.traceback)
 if not ok then
-  result = { verified = false, error = result }
+  result = { verified = false, error = result, observed = _G.vimoi_demo_observed }
 end
 local result_path = assert(vim.env.VIMOI_DEMO_RESULT, "record through docs/demos/build.py")
 vim.fn.writefile({ vim.json.encode(result) }, result_path)

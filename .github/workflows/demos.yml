@@ -37,7 +37,6 @@ jobs:
       VIMOI_DEMO_BLINK: ${{ github.workspace }}/.demo-deps/blink.cmp
       VIMOI_DEMO_MATCHUP: ${{ github.workspace }}/.demo-deps/vim-matchup
       VIMOI_DEMO_CONFORM: ${{ github.workspace }}/.demo-deps/conform.nvim
-      VIMOI_DEMO_LINT: ${{ github.workspace }}/.demo-deps/nvim-lint
       VIMOI_DEMO_PICKER: ${{ github.workspace }}/.demo-deps/snacks.nvim
       NVIM_LOG_FILE: ${{ github.workspace }}/.demo-deps/nvim.log
     steps:
@@ -62,11 +61,6 @@ jobs:
           repository: Saghen/blink.cmp
           ref: 78336bc89ee5365633bcf754d93df01678b5c08f
           path: .demo-deps/blink.cmp
-      - uses: actions/checkout@v4
-        with:
-          repository: mfussenegger/nvim-lint
-          ref: 3d55c8f67c6ae5c15e1042571e107c7a3d5c5f4e
-          path: .demo-deps/nvim-lint
       - uses: actions/checkout@v4
         with:
           repository: andymass/vim-matchup
@@ -122,6 +116,12 @@ jobs:
             --pattern stylua-linux-x86_64.zip --dir "$RUNNER_TEMP/demo-downloads"
           unzip "$RUNNER_TEMP/demo-downloads/stylua-linux-x86_64.zip" -d "$RUNNER_TEMP/demo-bin"
           chmod +x "$RUNNER_TEMP/demo-bin/stylua"
+          mkdir -p "$RUNNER_TEMP/luals"
+          gh release download 3.19.2 --repo LuaLS/lua-language-server \
+            --pattern lua-language-server-3.19.2-linux-x64.tar.gz --dir "$RUNNER_TEMP/demo-downloads"
+          tar -xzf "$RUNNER_TEMP/demo-downloads/lua-language-server-3.19.2-linux-x64.tar.gz" \
+            -C "$RUNNER_TEMP/luals"
+          echo "$RUNNER_TEMP/luals/bin" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/demo-bin" >> "$GITHUB_PATH"
       - name: Install and check test parsers
         run: nvim --headless -n -i NONE -u NONE -l docs/demos/install-parsers.lua

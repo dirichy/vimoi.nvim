@@ -133,9 +133,9 @@ Injection 模式缺少宿主 parser 时，直接在模板上使用 Vim syntax，
 可通过 `render.debounce` 修改结构或渲染上下文变化时默认 500ms 的等待；静态文本修改会立即复用缓存骨架。
 详见 `:help vimoi-highlighting` 和 `:help vimoi-diagnostics`。
 
-![模板错误和映射回 source 的宿主诊断，以及修复过程](https://github.com/dirichy/vimoi.nvim/releases/download/demos/diagnostics.gif)
+![模板及 LuaLS 诊断、宿主 hover 文档与 blink 函数补全](https://github.com/dirichy/vimoi.nvim/releases/download/demos/diagnostics.gif)
 
-[完整清晰度的诊断实录（MP4）](https://github.com/dirichy/vimoi.nvim/releases/download/demos/diagnostics.mp4)
+[完整清晰度的宿主 LSP 实录（MP4）](https://github.com/dirichy/vimoi.nvim/releases/download/demos/diagnostics.mp4)
 
 ## 补全
 
