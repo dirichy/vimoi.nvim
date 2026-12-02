@@ -25,7 +25,7 @@
 | 原生 diff 展示与导航 | 投影 hunks 后复用原生高亮、filler、`[c` / `]c` 和 `foldmethod=diff` |
 | 光标、滚动与折叠同步 | 通过 source map 映射两个窗口并同步逻辑行偏移；重复输出选第一次执行，不保证屏幕行精确对齐；session 期间协调 Snacks smooth scroll，关闭最后一个共享视图后恢复设置 |
 | 静态修改写回模板 | target 的 dp / `:VimoiDiffPut`，source 的 do / `:VimoiDiffGet`；支持行内多个槽位、增删改和字面 `{{` 转义 |
-| 批量 re-add | `:VimoiReAdd [path]` / `readd(path)`；普通文本文件复制 target buffer 到 source，模板仅写回可推算的静态修改；接收任一侧路径，默认当前 buffer，需要时打开 diff，不自动保存 |
+| 批量 re-add | `:VimoiReAdd [path]` / `readd(path)`；普通文本文件复制 target buffer 到 source，模板仅写回可推算的静态修改；共享 atomic/interactive/partial 三种模式，交互模式未解决项聚焦 quickfix；接收任一侧路径，默认当前 buffer，需要时打开 diff，不自动保存 |
 | 渲染结果写入 target hunk | source 的 dp / `:VimoiDiffPut`，target 的 do / `:VimoiDiffGet`；复制渲染结果，支持动态输出和循环，不复制模板源码 |
 | 控制边界插入选择 | 对空控制块及相邻静态槽位枚举位置，通过 `vim.ui.select` 选择；不是通用动态模板反向合并 |
 | 局部写入 | 只写变化字节，多处修改可一次 undo/redo；不强制重新收起全部折叠 |

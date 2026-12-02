@@ -40,83 +40,18 @@ local function wait_for_render(view)
   end)
 end
 
----@param trace VimoiSourceMapTrace
----@param choice VimoiMergeChoice
----@return VimoiMergeEdit[]
-local function choice_candidates(trace, choice)
-  local merge_plan = require("vimoi.merge.plan")
-  local candidates = {}
-  for _, edit in ipairs(choice.candidates) do
-    local source, _, source_edits = merge_plan.apply_source_edits(trace, { edit })
-    local predicted = source and source_map.rebuild_after_edits(trace, source, source_edits)
-    local expected = trace.output:sub(1, edit.rendered_start_byte)
-      .. edit.replacement
-      .. trace.output:sub(edit.rendered_end_byte + 1)
-    if predicted and predicted.output == expected then
-      local row, col = source_map.byte_to_position(trace, "source", edit.start_byte)
-      if edit.end_byte > edit.start_byte then
-        edit.label = ("line %d:%d  replace %q with %q"):format(
-          row + 1,
-          col + 1,
-          trace.source:sub(edit.start_byte + 1, edit.end_byte),
-          edit.replacement
-        )
-      else
-        local first, last = source_map.line_range(trace, "source", row, 1)
-        local line = trace.source:sub(first + 1, last):gsub("\n$", "")
-        edit.label = ("line %d:%d  %s▸%s"):format(row + 1, col + 1, line:sub(1, col), line:sub(col + 1))
-      end
-      candidates[#candidates + 1] = edit
-    end
-  end
-  return candidates
-end
-
----@param trace VimoiSourceMapTrace
----@param choices VimoiMergeChoice[]
----@param check fun(): boolean
----@return VimoiMergeEdit[]? selected Nil if the operation became invalid while selecting.
----@return VimoiSkippedHunk[] skipped
-local function select_choices(trace, choices, check)
-  local selected, skipped = {}, {}
-  for _, choice in ipairs(choices) do
-    local candidates = choice_candidates(trace, choice)
-    local item = candidates[1]
-    if #candidates > 1 then
-      item = util.await(function(done)
-        vim.ui.select(candidates, {
-          prompt = "Choose where to insert the target hunk in the chezmoi template:",
-          format_item = function(candidate)
-            return candidate.label
-          end,
-        }, done)
-      end)
-      if not check() then
-        return nil, skipped
-      end
-    end
-    if item then
-      selected[#selected + 1] = item
-    else
-      skipped[#skipped + 1] = {
-        hunk = choice.hunk,
-        reason = #candidates == 0 and "no static placement produces the requested result"
-          or "insertion choice cancelled",
-      }
-    end
-  end
-  return selected, skipped
-end
-
 ---@param mode "put"|"get"|"readd"
-local function merge(mode)
+local function merge(mode, opts)
+  vim.validate("opts", opts, "table", true)
+  opts = opts or {}
+  local merge_mode = opts.mode or "interactive"
+  require("vimoi.merge.apply").validate(merge_mode)
   local requested_buf = vim.api.nvim_get_current_buf()
   local requested_line = vim.api.nvim_win_get_cursor(0)[1]
   local session = views.current()
   if not session or session.preview then
     return util.notify("current buffer is not in a vimoi diff session", "diff", vim.log.levels.ERROR)
   end
-  local merge_plan = require("vimoi.merge.plan")
   -- Resolve direction before rendering can move focus to a wait window.
   local to_target = (mode == "put" and requested_buf == session.source_buf)
     or (mode == "get" and requested_buf == session.target_buf)
@@ -213,83 +148,61 @@ local function merge(mode)
     util.notify("copied rendered hunk into target", "diff")
     return true
   end
-  local plan = merge_plan.plan(trace, target_text, hunks)
-  if mode ~= "readd" and #plan.skipped > 0 then
-    return report_error(plan.skipped[1].reason or "unknown mapping")
-  end
-  if not check() then
-    return
-  end
-  local selected, choice_skipped = select_choices(trace, plan.choices, check)
-  if not selected then
-    return
-  end
-  local skipped = vim.list_extend(vim.deepcopy(plan.skipped), choice_skipped)
-  if mode ~= "readd" and #skipped > 0 then
-    util.notify("insertion choice cancelled; source was not changed", "diff", vim.log.levels.WARN)
-    return false
-  end
-  local edits = vim.list_extend(vim.deepcopy(plan.edits), selected)
-  local merged_hunks, skipped_hunks = {}, {}
-  for _, edit in ipairs(edits) do
-    merged_hunks[edit.hunk.id] = true
-  end
-  for _, item in ipairs(skipped) do
-    skipped_hunks[item.hunk.id] = true
-  end
-  local merged_count, skipped_count = vim.tbl_count(merged_hunks), vim.tbl_count(skipped_hunks)
-  if #edits == 0 then
-    if mode ~= "readd" then
-      return report_error("no byte edits found")
+  local result, merge_error, issues = require("vimoi.merge.apply").apply(session.source_buf, trace, target_text, {
+    mode = merge_mode,
+    hunks = mode ~= "readd" and hunks or nil,
+    view = session,
+    check = check,
+  })
+  local report_mode = merge_mode == "interactive"
+  if not result then
+    if report_mode and issues and #issues > 0 then
+      require("vimoi.editor.quickfix").show(session.source_buf, "re-add", trace, issues)
     end
-    util.notify(("no hunks merged; %d require manual editing"):format(skipped_count), "diff", vim.log.levels.WARN)
-    return { merged = 0, skipped = skipped_count, reasons = skipped }
+    return report_error(merge_error or "merge cancelled")
   end
-  local candidate, candidate_error, source_edits = merge_plan.apply_source_edits(trace, edits)
-  if not candidate then
-    return report_error(tostring(candidate_error))
-  end
-  local candidate_trace, trace_error = source_map.rebuild_after_edits(trace, candidate, source_edits)
-  if not candidate_trace then
-    return report_error("cannot infer static edit: " .. tostring(trace_error))
-  end
-  buffer_edits.apply(session.source_buf, source_text, candidate, source_edits)
-  local updated, update_error = views.refresh(session, candidate_trace)
+  local updated, update_error = views.refresh(session, result.trace)
   if not updated then
-    return util.notify(
-      "source was updated, but refreshing the diff failed: " .. tostring(update_error),
-      "diff",
-      vim.log.levels.ERROR
-    )
+    return report_error("source was updated, but refreshing the diff failed: " .. tostring(update_error))
+  end
+  util.notify(
+    ("%s %d hunks; %d require manual editing"):format(
+      mode == "readd" and "re-added" or "merged",
+      result.merged,
+      result.skipped
+    ),
+    "diff",
+    result.skipped > 0 and vim.log.levels.WARN or vim.log.levels.INFO
+  )
+  if report_mode then
+    require("vimoi.editor.quickfix").show(session.source_buf, "re-add", trace, result.reasons, result.edits)
   end
   if mode ~= "readd" then
-    util.notify("merged target hunk into source template", "diff")
-    return true
-  else
-    util.notify(
-      ("re-added %d hunks; %d require manual editing"):format(merged_count, skipped_count),
-      "diff",
-      skipped_count > 0 and vim.log.levels.WARN or vim.log.levels.INFO
-    )
-    return { merged = merged_count, skipped = skipped_count, reasons = skipped }
+    return result.skipped == 0 or result.merged > 0
   end
+  return { merged = result.merged, skipped = result.skipped, reasons = result.reasons }
 end
 
 ---Put the current hunk into the peer window; rendering/choices may be asynchronous.
+---@param opts? { mode?: VimoiMergeMode }
 ---@return boolean?
-function M.put_hunk()
-  return util.async(merge, "put")
+function M.put_hunk(opts)
+  return util.async(merge, "put", opts)
 end
 
 ---Get the peer hunk into the current window; rendering/choices may be asynchronous.
+---@param opts? { mode?: VimoiMergeMode }
 ---@return boolean?
-function M.get_hunk()
-  return util.async(merge, "get")
+function M.get_hunk(opts)
+  return util.async(merge, "get", opts)
 end
 
 ---@param path? string Source or target path; defaults to the current buffer/session.
+---@param opts? { mode?: VimoiMergeMode }
 ---@return VimoiReAddResult?
-function M.readd(path)
+function M.readd(path, opts)
+  opts = vim.tbl_extend("force", require("vimoi").config.readd, opts or {})
+  require("vimoi.merge.apply").validate(opts.mode)
   local session = views.current()
   if path and session then
     path = util.normalize_path(path)
@@ -300,7 +213,7 @@ function M.readd(path)
     end
   end
   if session and not session.preview then
-    return util.async(merge, "readd")
+    return util.async(merge, "readd", opts)
   end
   local source, target, resolve_error =
     cli.resolve_paths(session and vim.api.nvim_buf_get_name(session.source_buf) or path or vim.api.nvim_buf_get_name(0))
@@ -309,7 +222,7 @@ function M.readd(path)
   end
   if source_files.is_template(source) then
     if require("vimoi.compare").open({ source = source, target = target }) then
-      return util.async(merge, "readd")
+      return util.async(merge, "readd", opts)
     end
     return
   end
@@ -356,6 +269,9 @@ function M.readd(path)
     vim.cmd("diffupdate")
   end
   util.notify(("re-added %d hunks to source buffer; write the source to save"):format(#edits), "re-add")
+  if opts.mode == "interactive" then
+    require("vimoi.editor.quickfix").show(source_buf, "re-add")
+  end
   return { merged = #edits, skipped = 0, reasons = {} }
 end
 

@@ -63,6 +63,7 @@ for _, template in ipairs({
   end))
   local before = snapshot()
   local result = assert(api.readd())
+  vim.cmd.cclose() -- Compare highlighting with the original window geometry.
   local after = snapshot()
   local before_host = before.host
   before.host, after.host = nil, nil

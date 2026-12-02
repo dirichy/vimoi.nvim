@@ -229,14 +229,18 @@ function M.update(source, trace)
   return state
 end
 
----Run a completed-on-return output edit, then re-add all or nothing.
----Formatters may wait internally; keep consumers away from the draft output.
+---Run an output formatter, then use the shared merge implementation.
+---Consumers stay suspended while a formatter or interactive choice is pending.
 ---@param source integer
 ---@param map VimoiOutputMap Request snapshot.
 ---@param edit fun(output: integer): boolean?, string? # Return false/error to cancel.
+---@param opts? VimoiMergeOptions Defaults to atomic.
 ---@return boolean? changed
 ---@return string? error
-function M.edit_output(source, map, edit)
+---@return VimoiSkippedHunk[]? issues
+---@return VimoiBufferEdit[]? edits Applied source edits in old coordinates.
+function M.edit_output(source, map, edit, opts)
+  opts = opts or { mode = "atomic" }
   if not M.is_current(source, map) then
     return nil, "source or rendering context changed; edit cancelled"
   end
@@ -247,7 +251,22 @@ function M.edit_output(source, map, edit)
   local trace = assert(M.snapshot(source))
   local output = state.buf
   local readonly, modifiable, modified = vim.bo[output].readonly, vim.bo[output].modifiable, vim.bo[output].modified
-  local candidate_trace, source_edits
+  local result, issues, output_tick
+  local function valid()
+    return buffers[source] == state
+      and api.nvim_buf_is_loaded(source)
+      and api.nvim_buf_is_loaded(output)
+      and state.buf == output
+      and state.validate == map.validate
+      and state.validation_target == map.validation_target
+      and vim.bo[source].endofline == map.source_eol
+      and api.nvim_buf_get_changedtick(source) == map.tick
+      and api.nvim_buf_get_name(source) == map.path
+      and cli.context_generation == map.context_generation
+      and vim.bo[source].modifiable
+      and not vim.bo[source].readonly
+      and (not output_tick or api.nvim_buf_get_changedtick(output) == output_tick)
+  end
   state.editing = true
   local ok, err = pcall(function()
     vim.bo[output].readonly, vim.bo[output].modifiable = false, true
@@ -258,80 +277,41 @@ function M.edit_output(source, map, edit)
     if accepted == false or edit_error then
       error(edit_error or "output edit cancelled", 0)
     end
-    if
-      buffers[source] ~= state
-      or not api.nvim_buf_is_loaded(source)
-      or state.buf ~= output
-      or state.validate ~= map.validate
-      or state.validation_target ~= map.validation_target
-      or vim.bo[source].endofline ~= map.source_eol
-      or api.nvim_buf_get_changedtick(source) ~= map.tick
-      or api.nvim_buf_get_name(source) ~= map.path
-      or cli.context_generation ~= map.context_generation
-      or not vim.bo[source].modifiable
-      or vim.bo[source].readonly
-    then
+    if not valid() then
       error("source or rendering context changed; output edit cancelled", 0)
     end
-    local target = util.buffer_text(output)
-    if target == trace.output then
-      return
+    output_tick = api.nvim_buf_get_changedtick(output)
+    local merge_error
+    result, merge_error, issues = require("vimoi.merge.apply").apply(source, trace, util.buffer_text(output), {
+      mode = opts.mode or "atomic",
+      view = opts.view,
+      check = valid,
+    })
+    if not result then
+      error(merge_error or "output edit cancelled", 0)
     end
-    local plan_module = require("vimoi.merge.plan")
-    local hunks = require("vimoi.compare.diff_hunks").compute(target, trace)
-    local plan = plan_module.plan(trace, target, hunks)
-    if #plan.skipped > 0 then
-      error(plan.skipped[1].reason or "edit cannot map to static source", 0)
-    end
-    if #plan.choices > 0 then
-      error("edit has ambiguous source placement", 0)
-    end
-    local candidate, candidate_error
-    candidate, candidate_error, source_edits = plan_module.apply_source_edits(trace, plan.edits)
-    if not candidate then
-      error(candidate_error, 0)
-    end
-    local rebuild_error
-    candidate_trace, rebuild_error =
-      require("vimoi.render.source_map").rebuild_after_edits(trace, candidate, source_edits)
-    if not candidate_trace then
-      error(rebuild_error, 0)
-    end
-    if candidate_trace.output ~= target then
-      error("re-added output does not match the requested edit", 0)
+    -- Partial modes keep only accepted edits, never the rejected formatter draft.
+    if util.buffer_text(output) ~= result.trace.output then
+      util.set_buffer_text(output, result.trace.output)
     end
   end)
-  -- Release before publishing; scheduled source refreshes can resume after return.
   state.editing = nil
-  if api.nvim_buf_is_loaded(source) and not current(source, state) and state.check then
-    state.check(true)
-  end
-  -- All fallible planning precedes the source write. Restore even on callback errors.
   if not ok then
     local restored, restore_error = pcall(util.set_buffer_text, output, trace.output)
-    vim.bo[output].modifiable, vim.bo[output].readonly, vim.bo[output].modified = modifiable, readonly, modified
-    if not restored then
-      return nil, tostring(err) .. "; output restore failed: " .. tostring(restore_error)
+    if api.nvim_buf_is_loaded(output) then
+      vim.bo[output].modifiable, vim.bo[output].readonly, vim.bo[output].modified = modifiable, readonly, modified
     end
-    return nil, tostring(err)
+    if api.nvim_buf_is_loaded(source) and not current(source, state) and state.check then
+      state.check(true)
+    end
+    if not restored then
+      return nil, tostring(err) .. "; output restore failed: " .. tostring(restore_error), issues
+    end
+    return nil, tostring(err), issues
   end
   vim.bo[output].modifiable, vim.bo[output].readonly, vim.bo[output].modified = modifiable, readonly, modified
-  if candidate_trace then
-    ok, err = pcall(edits.apply, source, trace.source, candidate_trace.source, assert(source_edits))
-    if not ok then
-      vim.bo[output].modifiable = true
-      util.set_buffer_text(output, trace.output)
-      vim.bo[output].modifiable = modifiable
-    end
-  end
-  if not ok then
-    return nil, tostring(err)
-  end
-  if candidate_trace then
-    M.update(source, candidate_trace)
-    return true
-  end
-  return false
+  M.update(source, result.trace)
+  return #result.edits > 0, nil, result.reasons, result.edits
 end
 
 ---Refresh literal-only edits synchronously from the cached skeleton execution.

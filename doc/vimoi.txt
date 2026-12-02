@@ -96,7 +96,8 @@ The available options and their defaults are: >lua
         validate = true,
         debounce = 500,
       },
-      format = { gotmpl = true, host = false },
+      format = { gotmpl = true, host = false, mode = "atomic" },
+      readd = { mode = "interactive" },
       completion = {
         enabled = true,
         host = true,
@@ -474,7 +475,8 @@ from Conform configuration. See |vimoi.api.format()| and the README keymap examp
     or target path; omit it to use the current buffer. Reuse an existing diff
     session, or open one and wait for its initial render before continuing.
     Preview switches to a real target diff. Dynamic/repeated edits stay manual;
-    ambiguous placements prompt for a choice. Only the source buffer changes;
+    ambiguous placements prompt for a choice after jumping to source and target
+    context and opening folds at those positions. Only the source buffer changes;
     it is not saved automatically. For an ordinary text file, copy all current
     target buffer contents into source instead, replacing any old unsaved source
     edits. File attributes do not change. Undo restores the previous source text.
@@ -1097,14 +1099,14 @@ require("vimoi.api").preview({opts})
     unsaved text. Always returns nil. See |vimoi-preview|.
 
                                            *vimoi.api.put_hunk()*
-require("vimoi.api").put_hunk()
+require("vimoi.api").put_hunk({opts})
     Put the current hunk into the other diff window, as with dp. Source puts
     rendered output into target; target puts changes into source. Returns true
     on immediate success, false on immediate choice cancellation, and nil on
     failure or while an asynchronous render/placement choice is pending.
 
                                          *vimoi.api.get_hunk()*
-require("vimoi.api").get_hunk()
+require("vimoi.api").get_hunk({opts})
     Get the other window's hunk into the current diff window, as with do.
     Source gets target changes; target gets rendered output. Returns true on
     immediate success, false on immediate choice cancellation, and nil on failure
@@ -1130,7 +1132,7 @@ require("vimoi.api").hover({opts})
 require("vimoi.api").format({opts})
     The only public formatting entry point. :VimoiFormat calls it without options.
     Merge opts into setup.format, including nested host fields. Neither defaults
-    nor call options are mutated. Defaults: gotmpl = true, host = false.
+    nor call options are mutated. Defaults: gotmpl = true, host = false, mode = "atomic".
     opts.buf selects source (current buffer when omitted or zero).
     gotmpl: boolean controlling template tag indentation.
     host: false to disable, or a table with:
@@ -1149,8 +1151,16 @@ require("vimoi.api").format({opts})
     open preview first. Conform reuses the host filetype configuration, including
     its LSP policy. LSP uses one attached client. Only synchronous whole-document
     formatting is supported; arbitrary callbacks and range options are rejected.
-    The complete host result must re-add to static source; generated/repeated or
-    ambiguous edits cancel it. Source/context changes during a wait also cancel.
+    mode uses the same shared merge engine as re-add and put/get. atomic requires
+    the whole host result to map to static source; any rejected edit or unresolved
+    choice cancels with one count/reason notification, without a picker or quickfix.
+    interactive asks about choices,
+    applies accepted edits, then focuses quickfix for unresolved edits. partial
+    applies only unambiguous edits and notifies; no picker or quickfix.
+    Partial modes retain only accepted source edits and their predicted output,
+    not the formatter draft; the host result may be only partly formatted.
+    opts.mode overrides setup.format.mode. Choices can complete asynchronously;
+    source/output/context changes during a wait cancel the operation.
     Host runs first; failure stops gotmpl. If gotmpl fails, successful host edits
     remain. Successful combined formatting shares one undo step. Files are not
     saved. Return true on changes, false on no changes, nil on failure with notice.
@@ -1158,12 +1168,13 @@ require("vimoi.api").format({opts})
     For shared formatting keymaps/autocmds, define a fixed callback in user
     configuration. Check filetype on each call: require vimoi.api and call format
     for gotmpl, otherwise use the existing formatter. Use args.buf for
-    autocmds and the current buffer for keymaps. Return nothing from the callback
+    autocmds and the current buffer for keymaps. Use mode="interactive" for keymaps
+    and mode="atomic" for format-on-save to avoid interactive save prompts. Return nothing from the callback
     to avoid unregistering an autocmd after a successful edit. See the README's
     Host formatting example. Replace old hooks rather than registering duplicates.
 
                                          *vimoi.api.readd()*
-require("vimoi.api").readd({path})
+require("vimoi.api").readd({path}, {opts})
     Re-add target changes to source, opening a diff when needed. `{path}`
     is an optional source or target path, defaulting to the current buffer.
     Reuse an existing diff session or promote a preview to a real target diff.
@@ -1173,6 +1184,16 @@ require("vimoi.api").readd({path})
     with applied/skipped edits; partially merged hunks can count in both. reasons
     is an array of skipped edits, each with an optional reason string; multiple
     entries may belong to one hunk. Other internal fields are not public API.
+
+    opts.mode overrides setup.readd.mode, default "interactive": ask choices
+    after navigating to source/target context, apply accepted edits, then focus
+    quickfix for skipped items. "atomic" cancels on any rejected edit or unresolved
+    choice, without a picker or quickfix. "partial" applies only unambiguous edits
+    and notifies, without a picker or quickfix. Successful interactive retries
+    clear only their own current list; other tools' lists and history are preserved.
+    put_hunk/get_hunk also accept opts.mode with the same policies and default to
+    interactive. A single hunk may have several edits and partly succeed. Copying
+    rendered source into target is unaffected by these modes.
     Ordinary text files copy the full target buffer into source and return the
     same summary, with skipped = 0 and an empty reasons array. Loaded unsaved
     buffers take priority over disk. The source buffer is not saved automatically;

@@ -75,7 +75,8 @@ setup 只初始化本地状态，不运行 chezmoi，也不为监听而遍历 so
         validate = true,
         debounce = 500,
       },
-      format = { gotmpl = true, host = false },
+      format = { gotmpl = true, host = false, mode = "atomic" },
+      readd = { mode = "interactive" },
       completion = {
         enabled = true,
         host = true,
@@ -367,7 +368,8 @@ formatters.vimoi 及 gotmpl = { "vimoi" }。参见 |vimoi.api.format()| 和 READ
     将 target 修改写回 source，保留模板结构。path 可指定 source 或 target，省略时
     使用当前 buffer。已有 diff session 直接复用；否则自动打开 diff，初次渲染完成后
     继续写回。只读预览会切换到真实 target diff。动态或重复区域仍需手动处理，位置
-    有歧义时交互选择。仅修改 source buffer，不自动保存。
+    有歧义时先跳到 source 位置、定位 target hunk 并展开相关折叠，再交互选择落点。
+    仅修改 source buffer，不自动保存。
     普通文本文件将 target buffer 的全部内容复制到 source，覆盖 source 原有未保存
     修改，可用 undo 恢复；已打开的原生 diff 复用。target 须存在或已在 buffer 中加载。
     不更新文件属性；加密文件、symlink 和脚本 source 暂不支持普通文本写回。
@@ -818,13 +820,13 @@ require("vimoi.api").preview({opts})
     buffer，包含未保存的内容。始终返回 nil。参见 |vimoi-preview|。
 
                                            *vimoi.api.put_hunk()*
-require("vimoi.api").put_hunk()
+require("vimoi.api").put_hunk({opts})
     将当前 hunk 送到另一侧，等价于 dp：source 送出渲染结果，target 送出修改。
     立即成功返回 true，立即取消选择返回 false；
     失败或正在等待异步渲染/位置选择时返回 nil。
 
                                          *vimoi.api.get_hunk()*
-require("vimoi.api").get_hunk()
+require("vimoi.api").get_hunk({opts})
     将另一侧的 hunk 取入当前窗口，等价于 do：source 取入 target 修改，target 取入
     渲染结果。立即成功返回 true，立即取消选择返回 false；失败或等待渲染/选择时返回 nil。
     两个操作都不自动保存文件。
@@ -844,7 +846,7 @@ require("vimoi.api").hover({opts})
                                          *vimoi.api.format()*
 require("vimoi.api").format({opts})
     唯一公开格式化入口；:VimoiFormat 无参数调用它。opts 合并到 setup.format，
-    包括 host 嵌套字段；不修改配置或调用选项。默认 gotmpl = true、host = false。
+    包括 host 嵌套字段；不修改配置或调用选项。默认 gotmpl = true、host = false、mode = "atomic"。
     opts.buf 指定 source，省略或为 0 时取当前 buffer。
     gotmpl：是否整理模板标签。
     host：false 关闭，或传选项表：
@@ -861,8 +863,11 @@ require("vimoi.api").format({opts})
 <
     host 需要当前渲染结果；先等待模板检查或打开 preview。Conform 沿用宿主
     filetype 配置（包括 LSP 策略），LSP 使用已绑定的一个 client。仅同步全文格式化，
-    不支持任意回调或区域选项。完整 host 结果必须能 re-add 到静态源码；动态/重复
-    区域和歧义位置会取消整组结果。等待期间 source/上下文变化也会取消。
+    不支持任意回调或区域选项。mode 与 re-add 相同：atomic 整组成功或全取消；
+    interactive 逐项选择落点，剩余项聚焦 quickfix；partial 仅接受无歧义修改并通知，
+    不询问、不打开 quickfix。部分模式恢复为接受修改的预测 output，而非完整 formatter
+    草稿，可能只完成部分格式化。mode 可按次覆盖 setup.format.mode。
+    交互选择可能异步完成；等待期间 source/output/上下文变化会取消。
     先执行 host，失败则停止 gotmpl；若 gotmpl 失败，已成功的 host 修改保留。
     组合成功共用一次 undo，不保存文件。有修改返回 true，无修改返回 false，
     失败返回 nil 并通知。
@@ -870,14 +875,21 @@ require("vimoi.api").format({opts})
     keymap/autocmd 共用用户配置中的固定回调，每次检查 filetype：gotmpl 时
     require vimoi.api 并调用 format，否则使用原有 formatter。autocmd 使用
     args.buf，keymap 使用当前 buffer。回调不返回格式化结果，避免成功后自动删除
-    autocmd。完整示例见 README 的宿主格式化部分；用其替换旧 hook，避免重复注册。
+    autocmd。按键可用 mode="interactive"，保存前推荐 mode="atomic"。
+    完整示例见 README 的宿主格式化部分；用其替换旧 hook，避免重复注册。
 
                                          *vimoi.api.readd()*
-require("vimoi.api").readd({path})
+require("vimoi.api").readd({path}, {opts})
     将 target 修改写回 source，必要时自动打开 diff。可选 path 为 source 或 target，
     省略时使用当前 buffer；已有 session 复用，只读预览切换到真实 diff。动态修改
     留待手动处理，位置有歧义时交互选择。返回包含
     `merged`、`skipped` 和 `reasons` 的表；失败或等待渲染/选择时返回 nil。
+    opts.mode 覆盖 setup.readd.mode，默认 interactive：choice 立即询问，先定位两侧
+    上下文，应用接受项，跳过项打开并聚焦 quickfix。atomic 遇到拒绝项或待选择位置
+    整次取消，仅通知一次失败数量及原因，不询问、不打开 quickfix。partial 只应用无歧义修改并通知，不询问、不打开
+    quickfix。成功的交互重试仅清理该 source 的 re-add 当前问题列表。
+    单 hunk 的 put_hunk/get_hunk 也接受相同 opts.mode，默认 interactive；一个 hunk
+    可拆成多个 edit，交互和部分模式均可部分成功。source 到 target 的原生复制方向不受影响。
     merged/skipped 分别计数含已应用/跳过修改的原始 hunk；部分合并的 hunk 可同时计入
     两者。reasons 是逐项跳过修改的数组，各项的 reason 为原因字符串（可缺省）；
     同一 hunk 可有多项。其他内部字段不属于公开契约。

@@ -3,6 +3,9 @@ local original = vim.deepcopy(plugin.config)
 for _, input in ipairs({
   "false",
   '{"split":"diagonal"}',
+  '{"readd":false}',
+  '{"readd":{"mode":"other"}}',
+  '{"format":{"mode":"other"}}',
   '{"format":false}',
   '{"format":{"buf":1}}',
   '{"format":{"unknown":true}}',

@@ -358,3 +358,17 @@ source 光标选择静态片段和首次执行，请求共享 output 的 LSP。�
 hover 在 tag 内通过 source_map.first_tag_output 查询相邻字面量哨兵包围的首次执行
 输出；空哨兵区分相邻 tag，执行不相邻时不借用其他分支结果。预览复用缓存输出及宿主
 语法浮窗，不发 LSP 请求，也不额外执行表达式。
+
+## 编辑问题导航
+
+`editor/quickfix.lua` 将 re-add / host format 的映射拒绝项投射为源码 quickfix 条目，
+按实际 source edits 修正部分写回后的位置，去重后打开并聚焦列表。仅在成功时清理
+当前属于同一 source/operation 的列表；保留其他列表和历史。merge 与 format 的交互
+wrapper 报告未写回项，render 不管理 UI。
+
+`merge/apply.lua` 是 re-add、单 hunk put/get 与 host format 共用的唯一合并入口：
+规划、按 atomic/interactive/partial 处理 choice、转义并重建 map，最后一次写回 source。
+交互选择先定位 source 首个候选及 target hunk、用原生 zv 展开折叠；其他模式不弹 UI。
+render.edit_output 只暂存 formatter 草稿、保护消费者并恢复 accepted output，复用相同合并
+入口，不再另写全成功判断。格式化的 mode 可由 setup 及单次 opts 覆盖，默认 atomic。
+quickfix 由交互模式的 wrapper 报告，不属于合并核心。

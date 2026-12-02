@@ -135,7 +135,7 @@ end
 ---@param buf integer
 ---@param opts VimoiHostFormatOptions
 ---@return boolean? changed
-local function format_host(buf, opts)
+local function format_host(buf, opts, mode)
   local function report(message)
     util.notify(message, "host format", vim.log.levels.WARN)
   end
@@ -144,11 +144,16 @@ local function format_host(buf, opts)
     return
   end
   local sessions = require("vimoi.render")
-  if not sessions.rebuild(buf) then
+  local trace = sessions.rebuild(buf)
+  if not trace then
     report("no current rendered output; wait for template checks or open preview")
     return
   end
-  local changed, err = sessions.edit_output(buf, assert(sessions.get(buf).map), function(output)
+  local view = require("vimoi.compare").current()
+  if view and view.source_buf ~= buf then
+    view = nil
+  end
+  local changed, err, issues, source_edits = sessions.edit_output(buf, assert(sessions.get(buf).map), function(output)
     if opts.provider == "conform" then
       local format_error
       ---@type { format: fun(opts: table, callback: fun(err: string?, changed?: boolean)): boolean }
@@ -178,15 +183,21 @@ local function format_host(buf, opts)
     if result.result then
       vim.lsp.util.apply_text_edits(result.result, output, client.offset_encoding)
     end
-  end)
+  end, { mode = mode, view = view })
   if err then
     report(err)
+  elseif issues and #issues > 0 then
+    report(("formatted static edits; %d edits require manual editing"):format(#issues))
+  end
+  if mode == "interactive" and (not err or issues and #issues > 0) then
+    require("vimoi.editor.quickfix").show(buf, "format", trace, issues, source_edits)
   end
   return changed
 end
 
 ---@class VimoiFormatConfig
 ---@field gotmpl? boolean Format template tags; defaults to true.
+---@field mode? VimoiMergeMode Defaults to atomic.
 ---@field host? VimoiHostFormatOptions|false Host formatting runs first; disabled by default.
 
 ---@class VimoiFormatOptions: VimoiFormatConfig
@@ -197,9 +208,15 @@ end
 function M.validate(opts)
   vim.validate("format", opts, "table")
   for key in pairs(opts) do
-    assert(key == "gotmpl" or key == "host" or key == "buf", "unknown format option: " .. tostring(key))
+    assert(
+      key == "gotmpl" or key == "host" or key == "buf" or key == "mode",
+      "unknown format option: " .. tostring(key)
+    )
   end
   vim.validate("format.gotmpl", opts.gotmpl, "boolean", true)
+  if opts.mode ~= nil then
+    require("vimoi.merge.apply").validate(opts.mode)
+  end
   if opts.host ~= nil and opts.host ~= false then
     vim.validate("format.host", opts.host, "table")
     for key in pairs(opts.host) do
@@ -228,14 +245,14 @@ end
 
 ---@param opts? VimoiFormatOptions
 ---@return boolean? changed
-function M.format(opts)
+local function format(opts)
   vim.validate("opts", opts, "table", true)
   local config = vim.tbl_deep_extend("force", require("vimoi").config.format, opts or {})
   M.validate(config)
   local buf = config.buf and config.buf ~= 0 and config.buf or vim.api.nvim_get_current_buf()
   local changed = false
   if config.host then
-    local host_changed = format_host(buf, config.host)
+    local host_changed = format_host(buf, config.host, config.mode)
     if host_changed == nil then
       return
     end
@@ -249,6 +266,10 @@ function M.format(opts)
     changed = changed or gotmpl_changed
   end
   return changed
+end
+
+function M.format(opts)
+  return util.async(format, opts)
 end
 
 return M

@@ -108,10 +108,36 @@ In a template diff:
 Use the plugin's `do` / `dp` mappings or `:VimoiDiffGet` / `:VimoiDiffPut`;
 native `:diffget` / `:diffput` copy template source text. Plain files retain native `do` / `dp` behavior.
 
-`:VimoiReAdd` merges identifiable static changes in bulk while preserving expressions;
-ambiguous positions prompt for a choice. Dynamic output needs manual source edits.
-For plain text files, it replaces source content with the entire current target buffer,
-including unsaved edits. Use `u` to undo.
+`:VimoiReAdd` merges identifiable static changes in bulk while preserving expressions.
+Re-add, `do` / `dp`, and host formatting share the same merge engine and modes:
+
+| `mode` | Behavior |
+| --- | --- |
+| `"atomic"` | Any rejected edit or unresolved choice cancels the whole operation; notify once with a count/reason, no picker or quickfix. |
+| `"interactive"` | Ask about choices, apply accepted edits, then open and focus quickfix for unresolved changes. |
+| `"partial"` | Apply only unambiguous edits; report skipped edits by notification, without a picker or quickfix. |
+
+Re-add and hunk operations default to `"interactive"`; host formatting defaults to
+`"atomic"`. A single hunk may contain multiple edits and partially succeed.
+Before each choice, Vimoi jumps to the source placement and target hunk and opens
+folds there. Quickfix shows source positions and reasons; Enter jumps, and
+`:cnext` / `:cprev` navigate. Positions account for edits applied in the same
+operation. Successful interactive retries clear only their own current issue list.
+
+```lua
+require("vimoi").setup({
+  readd = { mode = "interactive" },
+  format = { mode = "atomic" },
+})
+local api = require("vimoi.api")
+api.readd(nil, { mode = "partial" }) -- optional source/target path is first
+api.put_hunk({ mode = "atomic" })
+api.get_hunk({ mode = "partial" })
+api.format({ mode = "interactive" })
+```
+
+Plain text re-add replaces source with the full current target buffer, including
+unsaved edits; all three modes have the same result. Use `u` to undo.
 
 **Write-back changes buffers without saving or applying.** Review and save with `:write`,
 then run `chezmoi apply` to deploy.
@@ -257,16 +283,20 @@ api.format({ gotmpl = false })     -- configured host only for this call
 api.format({ host = { provider = "lsp", name = "lua_ls" } })
 ```
 
-Defaults are `format = { gotmpl = true, host = false }`. Per-call options merge
+Defaults are `format = { gotmpl = true, host = false, mode = "atomic" }`. Per-call options merge
 into setup defaults, including nested host fields, without changing configuration.
 Pass `buf` to select a source buffer. Only LSP and Conform providers are supported.
 Conform uses the rendered buffer's host filetype and existing configuration; LSP
 uses one attached formatting client (`name` selects one when several match).
 Optional `host.timeout_ms` overrides the provider's normal timeout.
 
-The complete host result must map back to static text. Generated/repeated changes
-or ambiguous insertions cancel the host operation and restore output. Source or
-rendering-context changes during a wait also cancel it. Files are not saved.
+Host formatting uses the same three merge modes described above. The default
+atomic mode requires the complete result to map back to static text; otherwise
+it cancels and restores output. Interactive/partial modes retain only accepted
+source edits and their predicted output, so the result may be partly formatted.
+Interactive mode lists unresolved edits in quickfix. Override setup per call with
+`format({ mode = "interactive" })`. Source or rendering-context changes during a
+wait also cancel it. Files are not saved.
 Host runs before gotmpl; host failure stops the remaining step. If template
 indentation fails, successful host edits remain. A successful combination shares
 one undo step.
@@ -278,7 +308,10 @@ so plugin load order does not replace the callback:
 local function format(args)
   local buf = args and args.buf or vim.api.nvim_get_current_buf()
   if vim.bo[buf].filetype == "gotmpl" then
-    require("vimoi.api").format({ buf = buf })
+    require("vimoi.api").format({
+      buf = buf,
+      mode = args and "atomic" or "interactive",
+    })
   else
     require("conform").format({ bufnr = buf, async = false })
   end
@@ -288,7 +321,9 @@ vim.keymap.set("n", "<leader>f", format, { desc = "Format Code" })
 vim.api.nvim_create_autocmd("BufWritePre", { callback = format })
 ```
 
-Gotmpl buffers use vimoi's formatting configuration; other buffers use Conform.
+Gotmpl buffers use vimoi's formatting configuration, with interactive mode for the
+keymap and atomic mode on save so saving never opens a choice prompt. Other buffers
+use Conform.
 Use this same callback in your plugin manager's keymap specification.
 Replace the previous formatting hooks, including Conform's own format-on-save
 when using this autocmd. The callback returns nothing so successful formatting

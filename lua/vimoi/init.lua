@@ -25,7 +25,8 @@ local defaults = {
     validate = true,
     debounce = 500,
   },
-  format = { gotmpl = true, host = false },
+  format = { gotmpl = true, host = false, mode = "atomic" },
+  readd = { mode = "interactive" },
   completion = {
     enabled = true,
     host = true,
@@ -88,6 +89,7 @@ M.config = vim.deepcopy(defaults)
 ---@field watch? VimoiWatchOptions
 ---@field render? { validate?: boolean, debounce?: integer }
 ---@field format? VimoiFormatConfig
+---@field readd? { mode?: VimoiMergeMode }
 ---@field completion? { enabled?: boolean, host?: boolean, mask?: "hint"|boolean|fun(key: string): boolean }
 ---@field diagnostics? { enabled?: boolean, host?: boolean }
 ---@field highlight? { mode?: "injection"|"rendered"|"disabled", template_bg?: string|{ dark: string, light: string } }
@@ -115,6 +117,8 @@ M.setup = require("vimoi.core.util").once(function(opts)
     vim.validate(name, config[name], "table")
     vim.validate(name .. ".enabled", config[name].enabled, "boolean")
   end
+  vim.validate("readd", config.readd, "table")
+  require("vimoi.merge.apply").validate(config.readd.mode)
   require("vimoi.editor.format").validate(config.format)
   assert(config.format.buf == nil, "format.buf is only supported per call")
   vim.validate("completion.host", config.completion.host, "boolean")

@@ -101,9 +101,34 @@ ignore 规则；查询耗时较长时可用 `:VimoiCancel` 取消。
 使用插件的 `do` / `dp` 映射或 `:VimoiDiffGet` / `:VimoiDiffPut`；
 直接使用原生 `:diffget` / `:diffput` 会复制模板源码。普通文件的 `do` / `dp` 保持原生行为。
 
-`:VimoiReAdd` 批量写回可确定的静态修改，保留表达式；有歧义时提示选择位置。
-动态输出需手动编辑 source。普通文本文件则复制 target 的全部当前内容，
-包括未保存修改，替换 source 内容；可用 `u` 撤销。
+`:VimoiReAdd` 批量写回可确定的静态修改并保留表达式。re-add、`do` / `dp` 与 host
+格式化共用同一合并核心，支持相同的三种 `mode`：
+
+| `mode` | 行为 |
+| --- | --- |
+| `"atomic"` | 任一 edit 被拒绝或存在待选择落点，整次取消；仅通知一次失败数量及原因，不弹选择、不打开 quickfix。 |
+| `"interactive"` | choice 立即询问，写回接受的修改，其余项打开并聚焦 quickfix。 |
+| `"partial"` | 仅应用无歧义修改，通过通知报告跳过项；不询问、不打开 quickfix。 |
+
+re-add 和单 hunk 操作默认 `"interactive"`，host 格式化默认 `"atomic"`。一个 hunk
+可以拆成多个 edit，因此 `dp` 也可以部分成功。每次询问前先定位 source 候选及 target
+hunk、展开折叠。quickfix 中回车跳转，`:cnext` / `:cprev` 逐项查看；位置考虑了本次
+已应用的修改。成功的交互重试仅清理自己当前的问题列表。
+
+```lua
+require("vimoi").setup({
+  readd = { mode = "interactive" },
+  format = { mode = "atomic" },
+})
+local api = require("vimoi.api")
+api.readd(nil, { mode = "partial" }) -- 第一个参数仍是可选的 source/target 路径
+api.put_hunk({ mode = "atomic" })
+api.get_hunk({ mode = "partial" })
+api.format({ mode = "interactive" })
+```
+
+普通文本 re-add 复制 target 的全部当前内容（包括未保存修改）替换 source；三种模式结果
+相同，可用 `u` 撤销。
 
 **写回只修改 buffer，不自动保存或 apply。** 检查结果后用 `:write` 保存，
 再用 `chezmoi apply` 部署。
@@ -239,13 +264,15 @@ api.format({ gotmpl = false })     -- 本次只执行配置的宿主格式化
 api.format({ host = { provider = "lsp", name = "lua_ls" } })
 ```
 
-默认 `format = { gotmpl = true, host = false }`。单次选项合并到 setup 默认值，包括
+默认 `format = { gotmpl = true, host = false, mode = "atomic" }`。单次选项合并到 setup 默认值，包括
 host 的嵌套字段，不修改配置。用 `buf` 指定 source。仅支持 LSP / Conform 两种 provider；
 Conform 沿用 rendered buffer 的宿主 filetype 配置，LSP 使用已绑定的格式化 client，
 多个匹配时通过 `name` 选择。`host.timeout_ms` 可覆盖 provider 的默认超时。
 
-完整宿主结果必须能写回静态文本；涉及动态、重复区域或歧义插入时整组取消并恢复 output。
-等待期间源码或渲染上下文变化也会取消，不自动保存。
+host 使用上文相同的三种合并模式。默认原子模式要求完整结果都能写回静态文本，否则整次
+取消并恢复 output。交互/部分模式只保留接受的 source 修改及相应渲染结果，可能仅完成部分
+格式化；交互模式将未解决项放入 quickfix。单次 `format({ mode = "interactive" })` 可覆盖
+setup 默认值。等待期间源码或渲染上下文变化也会取消，不自动保存。
 先执行 host，再整理 gotmpl；host 失败会停止后续步骤。若模板缩进失败，已成功的 host
 修改保留。组合成功时共用一次 undo。
 
@@ -256,7 +283,10 @@ Conform 沿用 rendered buffer 的宿主 filetype 配置，LSP 使用已绑定�
 local function format(args)
   local buf = args and args.buf or vim.api.nvim_get_current_buf()
   if vim.bo[buf].filetype == "gotmpl" then
-    require("vimoi.api").format({ buf = buf })
+    require("vimoi.api").format({
+      buf = buf,
+      mode = args and "atomic" or "interactive",
+    })
   else
     require("conform").format({ bufnr = buf, async = false })
   end
@@ -266,7 +296,8 @@ vim.keymap.set("n", "<leader>f", format, { desc = "Format Code" })
 vim.api.nvim_create_autocmd("BufWritePre", { callback = format })
 ```
 
-gotmpl buffer 使用 vimoi 的格式化配置，其他 buffer 使用 Conform。
+gotmpl buffer 使用 vimoi 的格式化配置：按键为交互模式，保存前为原子模式，不在保存时询问。
+其他 buffer 使用 Conform。
 插件管理器的 keymap 配置也应引用
 同一个回调。用它替换旧格式化 hook；使用此 autocmd 时，关闭 Conform 原有的重复
 保存 hook。回调不返回格式化结果，避免成功后 autocmd 被 Neovim 自动删除。

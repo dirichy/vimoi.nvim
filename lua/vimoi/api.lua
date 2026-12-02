@@ -139,15 +139,17 @@ function M.files()
 end
 
 ---Put the current hunk into the other diff window, rendering template output as needed.
+---@param opts? { mode?: VimoiMergeMode } Defaults to interactive.
 ---@return boolean?
-function M.put_hunk()
-  return require("vimoi.merge").put_hunk()
+function M.put_hunk(opts)
+  return require("vimoi.merge").put_hunk(opts)
 end
 
 ---Get the other window's hunk into the current diff window, preserving template structure.
+---@param opts? { mode?: VimoiMergeMode } Defaults to interactive.
 ---@return boolean?
-function M.get_hunk()
-  return require("vimoi.merge").get_hunk()
+function M.get_hunk(opts)
+  return require("vimoi.merge").get_hunk(opts)
 end
 
 ---Immediate re-add summary. Internal hunk/trace fields are not part of this contract.
@@ -158,9 +160,10 @@ end
 
 ---Write target changes to source; preserve template structure when applicable.
 ---@param path? string Source or target path; defaults to the current buffer.
+---@param opts? { mode?: VimoiMergeMode } Overrides setup.readd.
 ---@return VimoiReAddResult? Immediate completion only; nil while rendering or a choice is pending, or on failure.
-function M.readd(path)
-  return require("vimoi.merge").readd(path)
+function M.readd(path, opts)
+  return require("vimoi.merge").readd(path, opts)
 end
 
 ---Run a source-map-aware fold command in both diff windows.
