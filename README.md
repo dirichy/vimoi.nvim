@@ -215,6 +215,28 @@ waits can be canceled and have no default timeout.
 
 [Full-resolution dependency refresh demo (MP4)](https://github.com/dirichy/vimoi.nvim/releases/download/demos/dependencies.mp4)
 
+## Host hover documentation
+
+Call `require("vimoi.api").hover()` on static template text to show documentation
+from the host LSP attached to rendered output. Enable the host server as usual;
+current rendered output is required. Float options such as `border` and `silent`
+follow Neovim hover. No default mapping is installed. To share `K`:
+
+```lua
+vim.keymap.set("n", "K", function()
+  if vim.bo.filetype == "gotmpl" then
+    require("vimoi.api").hover()
+  else
+    vim.lsp.buf.hover()
+  end
+end, { desc = "Hover Documentation" })
+```
+
+Template actions and unexecuted branches are skipped. Repeated static text uses
+its first rendered execution. Responses are discarded if the cursor, source,
+output or rendering context changes. Hover shows documentation without modifying
+buffers or projecting the server's output-range highlighting onto source.
+
 ## Host formatting
 
 Configure the formatting steps once, then use `:VimoiFormat` or `api.format()`:

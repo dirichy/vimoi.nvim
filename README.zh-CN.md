@@ -201,6 +201,26 @@ data、配置和已发现的共享模板变化后自动刷新。若结果未更�
 
 [完整清晰度的依赖刷新实录（MP4）](https://github.com/dirichy/vimoi.nvim/releases/download/demos/dependencies.mp4)
 
+## 宿主 hover 文档
+
+在模板静态文本上调用 `require("vimoi.api").hover()`，显示已绑定到渲染 output 的宿主
+LSP 文档。照常启用宿主服务器，需要当前渲染结果。`border`、`silent` 等浮窗选项
+沿用 Neovim hover；不设置默认按键。共用 `K` 的示例：
+
+```lua
+vim.keymap.set("n", "K", function()
+  if vim.bo.filetype == "gotmpl" then
+    require("vimoi.api").hover()
+  else
+    vim.lsp.buf.hover()
+  end
+end, { desc = "Hover Documentation" })
+```
+
+跳过模板标签及未执行分支；重复静态文本查询第一次执行的位置。光标、源码、output
+或渲染上下文变化后丢弃旧响应。只显示文档，不修改 buffer，也不将服务器返回的 output
+范围直接用于源码高亮。
+
 ## 宿主格式化
 
 在 setup 中设置格式化步骤，再使用 `:VimoiFormat` 或 `api.format()`：

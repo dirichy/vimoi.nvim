@@ -7,6 +7,12 @@ function M.format(opts)
   return require("vimoi.editor.format").format(opts)
 end
 
+---Show host LSP documentation for static template text under the cursor.
+---@param opts? vim.lsp.buf.hover.Opts Native floating-preview options.
+function M.hover(opts)
+  require("vimoi.editor.hover").hover(opts)
+end
+
 ---Discard selected cached results and rescan file watches.
 ---@param scope? VimoiCacheScope Defaults to all; data also clears templates.
 function M.invalidate_cache(scope)

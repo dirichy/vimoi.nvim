@@ -336,3 +336,11 @@ FileType；诊断层不改 buftype，不重放事件，也不解除原生 client
 原生 LSP 自动绑定与诊断投射开关独立，client 随 output buffer 生命周期结束。
 `tests/output_filetype.lua` 检查初始化顺序与事件计数，`tests/host_diagnostic_lsp.lua`
 验证同一个 client 的 didOpen/didChange 及诊断更新不会重复触发 FileType。
+
+## 宿主 hover
+
+`editor/hover.lua` 由 api.hover 按需加载。沿用 session 的当前 map/output/client，
+通过 first_output_span 仅为已执行的静态位置发请求；重复区域取第一次执行。请求按
+client.offset_encoding 转换列，异步返回时校验窗口、光标、map 和 output changedtick。
+原生 open_floating_preview 在源码上下文显示聚合文档，不把 output 的返回范围套到
+source，不临时切换到 output 窗口。测试覆盖编码、静态范围、过期响应及真实 LuaLS。

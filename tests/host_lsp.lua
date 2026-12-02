@@ -36,6 +36,31 @@ assert(require("vimoi.api").format({
 assert(util.buffer_text(buf) == 'local x = 1\n{{ "-- generated" }}\n')
 assert(util.buffer_text(state.buf) == "local x = 1\n-- generated\n")
 assert(sessions.is_current(buf, state.map))
+-- The same persistent output client serves source-position hover.
+vim.api.nvim_set_current_buf(buf)
+vim.api.nvim_win_set_cursor(0, { 1, 6 })
+require("vimoi.api").hover({ silent = true })
+local hover_win
+assert(
+  vim.wait(10000, function()
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      if vim.api.nvim_win_get_config(win).relative ~= "" then
+        local documentation = util.buffer_text(vim.api.nvim_win_get_buf(win))
+        if documentation:find("x", 1, true) and documentation:find("integer", 1, true) then
+          hover_win = win
+          return true
+        end
+        -- LuaLS can answer "Workspace loading" before its first analysis completes.
+        assert(documentation:find("Workspace loading", 1, true), documentation)
+        vim.api.nvim_win_close(win, true)
+        require("vimoi.api").hover({ silent = true })
+      end
+    end
+    return false
+  end, 100),
+  "Lua LSP did not return variable hover documentation"
+)
+vim.api.nvim_win_close(assert(hover_win), true)
 client:stop(true)
 vim.fn.delete(root, "rf")
-print("Real Lua LSP: rendered formatting projected to static source with native client attachment retained")
+print("Real Lua LSP: rendered formatting and source-position hover with native client attachment retained")
