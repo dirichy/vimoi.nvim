@@ -905,6 +905,37 @@ function M.first_text_outputs(map, first, last)
   end
 end
 
+---Exact output of a tag's first execution, bounded by its adjacent literals.
+---Empty literals distinguish adjacent tags. Missing or nonadjacent executions
+---must not attribute another branch's output to an unexecuted tag.
+---@param map VimoiSourceMap
+---@param byte integer
+---@return integer? first
+---@return integer? last Exclusive.
+function M.first_tag_output(map, byte)
+  if byte < 0 or byte >= map.source_size then
+    return
+  end
+  local data = map._index
+  local slot = source_slot(data, byte)
+  if data.source_types[slot] ~= M.TAG then
+    return
+  end
+  local left, right = slot - 1, slot + 1
+  while data.source_types[left] == M.TRIMMED do
+    left = left - 1
+  end
+  while data.source_types[right] == M.TRIMMED do
+    right = right + 1
+  end
+  local execution = data.output_indices[right]
+  if not execution or execution <= 1 or data.output_slots[execution - 1] ~= left then
+    return
+  end
+  return data.output_bytes[execution - 1] + data.source_bytes[left + 1] - data.source_bytes[left],
+    data.output_bytes[execution]
+end
+
 ---Map a source position through its first literal execution or adjacent dynamic boundaries.
 ---@param map VimoiSourceMap
 ---@param byte integer

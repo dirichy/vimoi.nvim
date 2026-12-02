@@ -4,7 +4,7 @@ local sessions = require("vimoi.render")
 local source_map = require("vimoi.render.source_map")
 local util = require("vimoi.core.util")
 
----Request host documentation at the first execution of a static source position.
+---Show host documentation for static text or rendered preview for a template tag.
 ---@param opts? vim.lsp.buf.hover.Opts
 function M.hover(opts)
   vim.validate("opts", opts, "table", true)
@@ -19,7 +19,8 @@ function M.hover(opts)
     report("hover requires a gotmpl source buffer")
     return
   end
-  if not sessions.rebuild(source) then
+  local trace = sessions.rebuild(source)
+  if not trace then
     report("no current rendered output; wait for template checks or open preview")
     return
   end
@@ -27,6 +28,24 @@ function M.hover(opts)
   local map, output = assert(state.map), state.buf
   local cursor = api.nvim_win_get_cursor(win)
   local byte = source_map.position_to_byte(map, "source", cursor[1] - 1, cursor[2])
+  local tag_first, tag_last = source_map.first_tag_output(map, assert(byte))
+  if tag_first and tag_last > tag_first then
+    local text = trace.output:sub(tag_first + 1, tag_last)
+    local lines = vim.split(text, "\n", { plain = true })
+    if lines[#lines] == "" then
+      table.remove(lines)
+    end
+    vim.lsp.util.open_floating_preview(
+      lines,
+      vim.bo[output].filetype ~= "" and vim.bo[output].filetype or "plaintext",
+      vim.tbl_extend("force", {
+        border = "rounded",
+        title = " Rendered preview ",
+        title_pos = "center",
+      }, opts, { focus_id = "vimoi.hover" })
+    )
+    return
+  end
   local first, _, literal = source_map.first_output_span(map, assert(byte))
   if not first or not literal then
     return

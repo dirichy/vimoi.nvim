@@ -201,7 +201,7 @@ data、配置和已发现的共享模板变化后自动刷新。若结果未更�
 
 [完整清晰度的依赖刷新实录（MP4）](https://github.com/dirichy/vimoi.nvim/releases/download/demos/dependencies.mp4)
 
-## 宿主 hover 文档
+## Hover 文档与 tag 预览
 
 在模板静态文本上调用 `require("vimoi.api").hover()`，显示已绑定到渲染 output 的宿主
 LSP 文档。照常启用宿主服务器，需要当前渲染结果。`border`、`silent` 等浮窗选项
@@ -217,9 +217,11 @@ vim.keymap.set("n", "K", function()
 end, { desc = "Hover Documentation" })
 ```
 
-跳过模板标签及未执行分支；重复静态文本查询第一次执行的位置。光标、源码、output
-或渲染上下文变化后丢弃旧响应。只显示文档，不修改 buffer，也不将服务器返回的 output
-范围直接用于源码高亮。
+在模板 tag 内调用同一接口，会浮窗预览其渲染结果并使用宿主语法高亮，不发 LSP 请求，
+也不重新执行表达式。预览默认圆角边框及 “Rendered preview” 标题，可通过 border/title/title_pos
+覆盖样式。相邻 tag 分别预览；重复 tag 取首次执行。没有输出的控制标签及
+未执行分支不弹窗。静态文本仍查询首次执行位置的宿主 LSP 文档。光标、源码、output
+或渲染上下文变化后丢弃旧响应。不修改 buffer，也不将服务器返回的 output 范围用于源码高亮。
 
 ## 宿主格式化
 

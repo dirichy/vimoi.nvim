@@ -7,7 +7,7 @@ function M.format(opts)
   return require("vimoi.editor.format").format(opts)
 end
 
----Show host LSP documentation for static template text under the cursor.
+---Show host LSP documentation for static text or rendered output for a template tag.
 ---@param opts? vim.lsp.buf.hover.Opts Native floating-preview options.
 function M.hover(opts)
   require("vimoi.editor.hover").hover(opts)

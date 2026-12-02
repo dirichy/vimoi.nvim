@@ -215,7 +215,7 @@ waits can be canceled and have no default timeout.
 
 [Full-resolution dependency refresh demo (MP4)](https://github.com/dirichy/vimoi.nvim/releases/download/demos/dependencies.mp4)
 
-## Host hover documentation
+## Hover documentation and tag preview
 
 Call `require("vimoi.api").hover()` on static template text to show documentation
 from the host LSP attached to rendered output. Enable the host server as usual;
@@ -232,8 +232,12 @@ vim.keymap.set("n", "K", function()
 end, { desc = "Hover Documentation" })
 ```
 
-Template actions and unexecuted branches are skipped. Repeated static text uses
-its first rendered execution. Responses are discarded if the cursor, source,
+Inside a template tag, the same call previews its rendered output with host syntax
+highlighting, without an LSP request or re-executing the expression. Previews
+use a rounded border and a "Rendered preview" title by default; pass border/title
+options to customize the float. Adjacent tags have separate previews; repeated tags use their first execution. Empty/control tags
+and unexecuted branches open no float. Static text uses host LSP hover through its
+first execution. Responses are discarded if the cursor, source,
 output or rendering context changes. Hover shows documentation without modifying
 buffers or projecting the server's output-range highlighting onto source.
 

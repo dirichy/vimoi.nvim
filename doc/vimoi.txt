@@ -1115,7 +1115,11 @@ require("vimoi.api").hover({opts})
     Request host LSP hover at the current gotmpl source cursor. Reuses the shared
     rendered buffer/client and maps static positions through their first execution.
     Requires current output; wait for template checks or open preview first.
-    Template actions and unexecuted branches do not issue host requests. Client
+    Inside a template tag, preview its rendered output with host syntax instead of
+    requesting LSP documentation. Reuse cached output without executing expressions.
+    Tag previews default to a rounded border and "Rendered preview" title; opts
+    can override border/title/title_pos. Empty sentinel boundaries separate adjacent tags; repeated tags use their first
+    execution. Empty/control tags and unexecuted branches open no float. Client
     position encodings are respected. Cursor, window, source/output and context
     changes discard pending responses. Multiple clients' documentation is combined.
     opts accepts native hover float options, including border and silent. The float

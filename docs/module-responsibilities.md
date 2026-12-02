@@ -354,3 +354,7 @@ source 光标选择静态片段和首次执行，请求共享 output 的 LSP。�
 版本及光标。resolve 只补充文档，不允许额外编辑或 command 绕过过滤。普通 snippet
 由 blink 展开；解析和转义只在 execute 接受时运行，需要转义或带变量/choice 的 snippet
 在接受时拒绝。
+
+hover 在 tag 内通过 source_map.first_tag_output 查询相邻字面量哨兵包围的首次执行
+输出；空哨兵区分相邻 tag，执行不相邻时不借用其他分支结果。预览复用缓存输出及宿主
+语法浮窗，不发 LSP 请求，也不额外执行表达式。

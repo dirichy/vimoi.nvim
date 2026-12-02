@@ -833,7 +833,10 @@ require("vimoi.api").get_hunk()
 require("vimoi.api").hover({opts})
     查询当前 gotmpl 源码光标处的宿主 LSP 文档，复用共享 output 及已绑定的 client，
     静态位置使用第一次执行的映射。需要当前渲染结果；先等待模板检查或打开 preview。
-    模板标签和未执行分支不发请求；按各 client 的字符编码转换坐标。光标、窗口、
+    tag 内浮窗预览对应渲染结果，使用宿主语法高亮，直接读取缓存 output，不发 LSP 请求、
+    不重新执行表达式。预览默认圆角边框及 Rendered preview 标题，可用 opts 的
+    border/title/title_pos 覆盖。空哨兵区分相邻 tag，重复 tag 取首次执行。无输出的控制标签及
+    未执行分支不弹窗。静态位置按各 client 的字符编码转换坐标。光标、窗口、
     source/output 或上下文变化后丢弃旧响应。多个 client 的文档合并显示。
     opts 沿用原生 hover 浮窗选项，包括 border、silent；浮窗属于 source，不直接用
     output 范围高亮源码。不修改文本、不设置默认按键，返回 nil。K 映射见 README。

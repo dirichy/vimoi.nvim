@@ -101,6 +101,7 @@ for _, case in ipairs({
   local count = request_count
   actions.hover({ silent = true })
   assert(request_count == count)
+  close_float()
 end
 fixture("{{ range list 1 2 }}local value = math.abs(-1)\n{{ end }}", "abs")
 actions.hover()
@@ -114,6 +115,64 @@ for _, win in ipairs(api.nvim_list_wins()) do
   end
 end
 close_float()
+-- Tag previews need no host client and are exact even between empty sentinels.
+vim.lsp.get_clients = function()
+  error("tag preview unexpectedly looked up a host client")
+end
+for _, case in ipairs({
+  { '{{ "first" }}{{ "second" }}\n', "first", "first" },
+  { '{{ "first" }}{{ "second" }}\n', "second", "second" },
+  { '{{ "first" }}{{ "second" }}\n', '{{ "second', "second" },
+  { 'before \n{{- "first" -}} \n{{ "second" }}\n', '"first"', "first" },
+  { '{{ range list "first" "second" }}{{ . }}{{ end }}', "{{ . }}", "first" },
+  { '{{ printf "one\\ntwo\\n" }}', "printf", "one\ntwo" },
+  { '{{ "*literal*" }}', "literal", "*literal*" },
+  { '{{ define "inner" }}inside{{ end }}{{ template "inner" . }}', "{{ template", "inside" },
+}) do
+  fixture(case[1], case[2])
+  local original, source_tick = util.buffer_text(source), api.nvim_buf_get_changedtick(source)
+  actions.hover()
+  local preview
+  for _, win in ipairs(api.nvim_list_wins()) do
+    if api.nvim_win_get_config(win).relative ~= "" then
+      assert(not preview, "multiple preview floats")
+      preview = win
+    end
+  end
+  assert(preview, "no preview for " .. case[1])
+  local config = api.nvim_win_get_config(preview)
+  assert(config.title[1][1] == " Rendered preview " and config.title_pos == "center")
+  assert(config.border[1] == "╭", "tag preview did not get a rounded border")
+  local preview_buf = api.nvim_win_get_buf(preview)
+  assert(table.concat(api.nvim_buf_get_lines(preview_buf, 0, -1, false), "\n") == case[3])
+  assert(vim.bo[preview_buf].syntax == "lua", "tag preview did not use host syntax")
+  assert(api.nvim_get_current_buf() == source and api.nvim_buf_get_changedtick(source) == source_tick)
+  assert(util.buffer_text(source) == original)
+  close_float()
+end
+actions.hover({ border = "single", title = "Custom preview", title_pos = "left" })
+for _, win in ipairs(api.nvim_list_wins()) do
+  local config = api.nvim_win_get_config(win)
+  if config.relative ~= "" then
+    assert(config.title[1][1] == "Custom preview" and config.title_pos == "left")
+    assert(config.border[1] == "┌", "custom border was overwritten")
+  end
+end
+close_float()
+-- Empty/control tags and inactive text must not borrow output from other tags.
+for _, case in ipairs({
+  { '{{ "" }}{{ "visible" }}', '{{ ""' },
+  { '{{ if false }}{{ "hidden" }}{{ else }}{{ "visible" }}{{ end }}', '"hidden"' },
+  { '{{ if false }}hidden{{ else }}{{ "visible" }}{{ end }}', "hidden" },
+  { '{{ $value := "hidden" }}{{ "visible" }}', "$value" },
+  { '{{/* comment */}}{{ "visible" }}', "comment" },
+  { '{{ if true }}{{ "visible" }}{{ end }}', "if true" },
+  { "{{ range list 1 2 }}{{ . }}{{ end }}", "range list" },
+}) do
+  fixture(case[1], case[2])
+  actions.hover({ silent = true })
+  assert(#api.nvim_list_wins() == 1, "unexecuted or empty tag previewed unrelated output")
+end
 vim.lsp.get_clients, vim.lsp.buf_request_all = get_clients, request_all
 print(
   "Host hover: UTF encodings, native float, plaintext, stale responses, static scope, first loop execution and multiple clients verified"
