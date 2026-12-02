@@ -196,8 +196,8 @@ source session 对静态文本修改立即复用缓存骨架；骨架或渲染�
 再进行异步渲染和过期结果检查。路径跳转同步解析路径，在 picker 选择后检查窗口；异步写回在渲染等待或位置选择
 结束后检查视图、路径、文本和渲染上下文。
 
-merge 使用一条协程流程：等待共享 session 结果、规划、按需等待 vim.ui.select 选择，
-最后写入。job.wait 统一管理模态等待和取消；session.register(..., { once = true })
+merge 使用一条协程流程：等待共享 session 结果、规划、按需用 getchar 等待落点标签，
+按完后检查再写入。job.wait 管理渲染等待和取消；session.register(..., { once = true })
 提供有效映射，不另开渲染进程。cat 校验属于 session 构造，渲染在构造成功后执行。
 merge 的注册闭包持有 source 订阅和临时 VimoiViewClosed 监听，完成或取消时统一清理；
 view 只通知关闭状态，不保存 merge 的继续执行或取消句柄。
@@ -368,7 +368,11 @@ formatters.vimoi 及 gotmpl = { "vimoi" }。参见 |vimoi.api.format()| 和 READ
     将 target 修改写回 source，保留模板结构。path 可指定 source 或 target，省略时
     使用当前 buffer。已有 diff session 直接复用；否则自动打开 diff，初次渲染完成后
     继续写回。只读预览会切换到真实 target diff。动态或重复区域仍需手动处理，位置
-    有歧义时先跳到 source 位置、定位 target hunk 并展开相关折叠，再交互选择落点。
+    有歧义时先定位 target hunk 并展开相关折叠，再交互选择落点。
+    居中浮窗复用 source buffer，顶部固定显示提示和高亮的待插入内容，最多四行、
+    每行 80 个字符，超长用 ... 省略。source 落点显示醒目的 inline 标签，按标签选择，
+    Esc / Ctrl-C 跳过。通过原生 getchar 等待按键；结束后关闭浮窗、清除标签，
+    重新检查再写回。
     仅修改 source buffer，不自动保存。
     普通文本文件将 target buffer 的全部内容复制到 source，覆盖 source 原有未保存
     修改，可用 undo 恢复；已打开的原生 diff 复用。target 须存在或已在 buffer 中加载。
@@ -823,7 +827,7 @@ require("vimoi.api").preview({opts})
 require("vimoi.api").put_hunk({opts})
     将当前 hunk 送到另一侧，等价于 dp：source 送出渲染结果，target 送出修改。
     立即成功返回 true，立即取消选择返回 false；
-    失败或正在等待异步渲染/位置选择时返回 nil。
+    失败或正在等待异步渲染时返回 nil。
 
                                          *vimoi.api.get_hunk()*
 require("vimoi.api").get_hunk({opts})
@@ -867,7 +871,7 @@ require("vimoi.api").format({opts})
     interactive 逐项选择落点，剩余项聚焦 quickfix；partial 仅接受无歧义修改并通知，
     不询问、不打开 quickfix。部分模式恢复为接受修改的预测 output，而非完整 formatter
     草稿，可能只完成部分格式化。mode 可按次覆盖 setup.format.mode。
-    交互选择可能异步完成；等待期间 source/output/上下文变化会取消。
+    交互选择通过 getchar 等待按键，结束后检查 source/output/上下文变化并取消过期写回。
     先执行 host，失败则停止 gotmpl；若 gotmpl 失败，已成功的 host 修改保留。
     组合成功共用一次 undo，不保存文件。有修改返回 true，无修改返回 false，
     失败返回 nil 并通知。

@@ -6,7 +6,7 @@ local api, util = require("vimoi.api"), require("vimoi.core.util")
 local sessions = require("vimoi.compare")
 local source_map = require("vimoi.render.source_map")
 local await = dofile("tests/helpers/await.lua")
-local select, trace, trace_async = vim.ui.select, source_map.trace, source_map.trace_async
+local getchar, trace, trace_async = vim.fn.getchar, source_map.trace, source_map.trace_async
 local block = "xxx\n{{- if true }}\naaa\n{{- end }}\nyyy\n"
 
 for _, case in ipairs({
@@ -48,16 +48,20 @@ for _, case in ipairs({
   vim.api.nvim_set_current_win(session.target_win)
   vim.api.nvim_win_set_cursor(0, { case.row or 1, 0 })
   local offered
-  vim.ui.select = function(items, opts, callback)
-    offered = items
-    assert(#items == case.choices, case.name .. ": unexpected choices")
+  vim.fn.getchar = function()
+    offered =
+      vim.api.nvim_buf_get_extmarks(0, vim.api.nvim_create_namespace("vimoi-merge-choice"), 0, -1, { details = true })
+    offered = vim.tbl_filter(function(mark)
+      return mark[4].virt_text ~= nil
+    end, offered)
+    assert(#offered == case.choices, case.name .. ": unexpected choices")
     local labels = {}
-    for _, item in ipairs(items) do
-      local label = opts.format_item(item)
+    for _, mark in ipairs(offered) do
+      local label = mark[4].virt_text[1][1]
       assert(not labels[label], case.name .. ": indistinguishable placement labels")
       labels[label] = true
     end
-    callback(not case.cancel and items[case.choice or 1] or nil)
+    return case.cancel and 27 or string.byte(("asdf"):sub(case.choice or 1, case.choice or 1))
   end
   -- All these edits are inferred locally; neither render entry should run.
   source_map.trace = function()
@@ -67,7 +71,7 @@ for _, case in ipairs({
     error(case.name .. ": asynchronous render during static transfer")
   end
   local result = api.put_hunk()
-  source_map.trace, source_map.trace_async, vim.ui.select = trace, trace_async, select
+  source_map.trace, source_map.trace_async, vim.fn.getchar = trace, trace_async, getchar
   assert(not waiting(), case.name .. ": left a pending operation")
   assert((offered and #offered or 0) == (case.choices or 0), case.name)
   local merged = util.buffer_text(source)

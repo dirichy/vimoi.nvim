@@ -119,8 +119,15 @@ Re-add, `do` / `dp`, and host formatting share the same merge engine and modes:
 
 Re-add and hunk operations default to `"interactive"`; host formatting defaults to
 `"atomic"`. A single hunk may contain multiple edits and partially succeed.
-Before each choice, Vimoi jumps to the source placement and target hunk and opens
-folds there. Quickfix shows source positions and reasons; Enter jumps, and
+Before each choice, Vimoi locates the target hunk and opens its folds.
+A centered floating panel reuses the source buffer, with a fixed
+header showing the pending text and instructions. Bright inline labels
+(`a`, `s`, `d`, …) mark the source placements;
+press a label to choose, or `Esc` / `Ctrl-C` to skip. The highlighted header shows
+up to four lines (80 characters per line), with `...` for omitted content.
+Selection uses native `getchar`; Vimoi closes the panel and checks the buffers
+and rendering context again before writing.
+Quickfix shows source positions and reasons; Enter jumps, and
 `:cnext` / `:cprev` navigate. Positions account for edits applied in the same
 operation. Successful interactive retries clear only their own current issue list.
 

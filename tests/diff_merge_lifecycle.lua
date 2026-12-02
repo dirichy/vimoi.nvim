@@ -47,39 +47,37 @@ local function deliver(request)
   request.callback(trace, err)
 end
 
--- A deferred picker cannot write into an edited, renamed, closed, or replaced pair.
-local select = vim.ui.select
+-- Changes processed while getchar waits cannot write into a stale pair.
+local getchar = vim.fn.getchar
 for _, change in ipairs({ "source", "target", "rename", "close", "reopen", "context" }) do
   local original = "before\n{{- if true }}\n{{- end }}\nafter\n"
   local session = open(original, "before\nnew\nafter\n")
   vim.api.nvim_set_current_win(session.target_win)
   vim.api.nvim_win_set_cursor(0, { 2, 0 })
-  local finish, item
-  ---@diagnostic disable-next-line: duplicate-set-field -- Hold the actual UI continuation.
-  vim.ui.select = function(items, _, callback)
-    item, finish = items[2], callback
+  local expected
+  ---@diagnostic disable-next-line: duplicate-set-field -- Change context while modal input waits.
+  vim.fn.getchar = function()
+    if change == "source" then
+      util.set_buffer_text(session.source_buf, original .. "manual\n")
+    elseif change == "target" then
+      util.set_buffer_text(session.target_buf, "manual\n")
+    elseif change == "rename" then
+      vim.api.nvim_buf_set_name(session.source_buf, vim.api.nvim_buf_get_name(session.source_buf) .. ".renamed")
+    elseif change == "context" then
+      cli.invalidate("templates")
+    elseif change == "close" then
+      sessions.close(session)
+    else
+      sessions.close(session)
+      vim.api.nvim_set_current_win(session.source_win)
+      api.diff_files(vim.api.nvim_buf_get_name(session.source_buf), vim.api.nvim_buf_get_name(session.target_buf))
+      dofile("tests/helpers/diff.lua")()
+    end
+    expected = util.buffer_text(session.source_buf)
+    return string.byte("s")
   end
   api.put_hunk()
-  vim.ui.select = select
-  assert(finish, "expected ambiguous placement")
-  if change == "source" then
-    util.set_buffer_text(session.source_buf, original .. "manual\n")
-  elseif change == "target" then
-    util.set_buffer_text(session.target_buf, "manual\n")
-  elseif change == "rename" then
-    vim.api.nvim_buf_set_name(session.source_buf, vim.api.nvim_buf_get_name(session.source_buf) .. ".renamed")
-  elseif change == "context" then
-    cli.invalidate("templates")
-  elseif change == "close" then
-    sessions.close(session)
-  else
-    sessions.close(session)
-    vim.api.nvim_set_current_win(session.source_win)
-    api.diff_files(vim.api.nvim_buf_get_name(session.source_buf), vim.api.nvim_buf_get_name(session.target_buf))
-    dofile("tests/helpers/diff.lua")()
-  end
-  local expected = util.buffer_text(session.source_buf)
-  finish(item)
+  vim.fn.getchar = getchar
   assert(util.buffer_text(session.source_buf) == expected, change .. " allowed a stale choice to write")
 end
 

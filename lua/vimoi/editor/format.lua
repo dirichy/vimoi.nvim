@@ -131,7 +131,7 @@ end
 ---@field name? string LSP client name, required if several formatting clients match.
 ---@field timeout_ms? integer Provider timeout; omitted to use its normal default.
 
----Format the complete rendered document and re-add all changes or none.
+---Format the rendered document and merge using the configured mode.
 ---@param buf integer
 ---@param opts VimoiHostFormatOptions
 ---@return boolean? changed
@@ -245,7 +245,7 @@ end
 
 ---@param opts? VimoiFormatOptions
 ---@return boolean? changed
-local function format(opts)
+function M.format(opts)
   vim.validate("opts", opts, "table", true)
   local config = vim.tbl_deep_extend("force", require("vimoi").config.format, opts or {})
   M.validate(config)
@@ -266,10 +266,6 @@ local function format(opts)
     changed = changed or gotmpl_changed
   end
   return changed
-end
-
-function M.format(opts)
-  return util.async(format, opts)
 end
 
 return M

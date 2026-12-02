@@ -249,8 +249,9 @@ general helpers remain in `vimoi.core.util`. Source sessions rebuild literal-onl
 Navigation resolves paths synchronously and checks its window
 after picker selection. Deferred writes check their view, paths, text and rendering context
 when continuing after a render wait or placement choice.
-Merge runs as one coroutine: await the shared session result, plan hunks, await
-vim.ui.select when needed, then write. job.wait owns the modal wait and cancellation;
+Merge runs as one coroutine: await the shared session result, plan hunks, read
+placement labels with getchar when needed, revalidate, then write.
+job.wait owns rendering waits and cancellation;
 session.register(..., { once = true }) supplies fresh mappings without another process.
 Cat validation belongs to session construction; rendering waits for its success. The merge's
 registration closure owns its source subscription and temporary VimoiViewClosed
@@ -475,8 +476,14 @@ from Conform configuration. See |vimoi.api.format()| and the README keymap examp
     or target path; omit it to use the current buffer. Reuse an existing diff
     session, or open one and wait for its initial render before continuing.
     Preview switches to a real target diff. Dynamic/repeated edits stay manual;
-    ambiguous placements prompt for a choice after jumping to source and target
-    context and opening folds at those positions. Only the source buffer changes;
+    ambiguous placements prompt for a choice after locating target and opening
+    its folds. A centered floating panel reuses
+    source, with a fixed header showing instructions and highlighted pending text
+    (up to four lines, 80 characters each; "..." marks omitted content). Bright
+    inline labels mark placements: press a label, or Esc/Ctrl-C to skip. Native
+    getchar waits for input; the panel and labels are cleared before revalidating
+    and writing.
+    Only the source buffer changes;
     it is not saved automatically. For an ordinary text file, copy all current
     target buffer contents into source instead, replacing any old unsaved source
     edits. File attributes do not change. Undo restores the previous source text.
@@ -1103,14 +1110,14 @@ require("vimoi.api").put_hunk({opts})
     Put the current hunk into the other diff window, as with dp. Source puts
     rendered output into target; target puts changes into source. Returns true
     on immediate success, false on immediate choice cancellation, and nil on
-    failure or while an asynchronous render/placement choice is pending.
+    failure or while an asynchronous render is pending.
 
                                          *vimoi.api.get_hunk()*
 require("vimoi.api").get_hunk({opts})
     Get the other window's hunk into the current diff window, as with do.
     Source gets target changes; target gets rendered output. Returns true on
     immediate success, false on immediate choice cancellation, and nil on failure
-    or while rendering/selection is pending. Neither operation saves files.
+    or while rendering is pending. Neither operation saves files.
 
                                          *vimoi.api.hover()*
 require("vimoi.api").hover({opts})

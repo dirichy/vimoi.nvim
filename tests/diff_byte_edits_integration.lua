@@ -1,5 +1,5 @@
 local run_async = dofile("tests/helpers/await.lua")
----@diagnostic disable: duplicate-set-field -- Intentional vim.ui.select test mocks.
+---@diagnostic disable: duplicate-set-field -- Intentional vim.fn.getchar test mocks.
 local root = vim.fn.getcwd()
 local fixture = root .. "/tests/fixtures/environment"
 local wrapper = fixture .. "/chezmoi-wrapper.sh"
@@ -24,12 +24,12 @@ local control_mark = vim.api.nvim_buf_set_extmark(source_buf, namespace, 0, cont
 local target_win = vim.fn.bufwinid(vim.fn.bufnr(target))
 vim.api.nvim_set_current_win(target_win)
 vim.api.nvim_win_set_cursor(target_win, { 1, 0 })
-local original_select = vim.ui.select
-vim.ui.select = function()
+local original_getchar = vim.fn.getchar
+vim.fn.getchar = function()
   error("independent static byte edits must not request a choice")
 end
 assert(require("vimoi.api").put_hunk())
-vim.ui.select = original_select
+vim.fn.getchar = original_getchar
 local merged = util.buffer_text(source_buf)
 assert(merged == "left=abXcd{{ if true }}middle=mnpp{{ end }}right=wxy\n", merged)
 assert(run_async(source_map.trace, merged).output == "left=abXcdmiddle=mnppright=wxy\n")
@@ -57,12 +57,12 @@ local choice_target_win = vim.fn.bufwinid(vim.fn.bufnr(choice_target))
 vim.api.nvim_set_current_win(choice_target_win)
 vim.api.nvim_win_set_cursor(choice_target_win, { 1, 0 })
 local offered
-vim.ui.select = function(items, _, callback)
-  offered = items
-  callback(items[1])
+vim.fn.getchar = function()
+  offered = vim.api.nvim_buf_get_extmarks(0, vim.api.nvim_create_namespace("vimoi-merge-choice"), 0, -1, {})
+  return string.byte("a")
 end
 assert(require("vimoi.api").put_hunk())
-vim.ui.select = original_select
+vim.fn.getchar = original_getchar
 assert(offered and #offered >= 2, vim.inspect(offered))
 local choice_merged = util.buffer_text(vim.fn.bufnr(choice_source))
 assert(choice_merged:find("pRefix", 1, true), choice_merged)

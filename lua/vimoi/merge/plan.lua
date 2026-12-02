@@ -14,7 +14,6 @@ local changed_bytes = util.changed_bytes
 ---@field rendered_start_byte integer Zero-based, inclusive rendered-output offset.
 ---@field rendered_end_byte integer Exclusive rendered-output offset.
 ---@field hunk VimoiDiffHunk Original line hunk, retained when isolated into byte edits.
----@field label? string Display text added when presenting an insertion choice.
 
 ---@class VimoiMergeChoice
 ---@field hunk VimoiDiffHunk

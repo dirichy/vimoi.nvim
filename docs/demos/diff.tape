@@ -32,10 +32,7 @@ Enter
 Sleep 600ms
 Type "dp"
 Sleep 1500ms
-Type "2"
-Enter
-Sleep 600ms
-Enter
+Type "s"
 Sleep 1200ms
 
 # Both buffers remain unsaved and ordinary undo restores the insertion.

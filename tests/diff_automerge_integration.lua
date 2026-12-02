@@ -1,5 +1,5 @@
 local run_async = dofile("tests/helpers/await.lua")
----@diagnostic disable: duplicate-set-field -- Intentional vim.ui.select test mocks.
+---@diagnostic disable: duplicate-set-field -- Intentional vim.fn.getchar test mocks.
 local root = vim.fn.getcwd()
 local fixture = root .. "/tests/fixtures/environment"
 local source_path = fixture .. "/source/dot_automerge.tmpl"
@@ -23,14 +23,18 @@ vim.cmd("edit " .. vim.fn.fnameescape(target_path))
 vim.cmd(("VimoiDiff %s %s"):format(vim.fn.fnameescape(source_path), vim.fn.fnameescape(target_path)))
 dofile("tests/helpers/diff.lua")()
 
-local original_select = vim.ui.select
+local original_getchar = vim.fn.getchar
 local offered
-vim.ui.select = function(items, _, callback)
-  offered = items
-  callback(nil)
+vim.fn.getchar = function()
+  offered =
+    vim.api.nvim_buf_get_extmarks(0, vim.api.nvim_create_namespace("vimoi-merge-choice"), 0, -1, { details = true })
+  offered = vim.tbl_filter(function(mark)
+    return mark[4].virt_text ~= nil
+  end, offered)
+  return 27
 end
 local summary = assert(require("vimoi.api").readd())
-vim.ui.select = original_select
+vim.fn.getchar = original_getchar
 assert(summary.merged == 2, vim.inspect(summary))
 assert(summary.skipped == 1, vim.inspect(summary))
 assert(summary.reasons[1].reason:find("cancelled", 1, true), vim.inspect(summary))
@@ -60,11 +64,10 @@ for index, line in ipairs(target_lines) do
     break
   end
 end
-vim.ui.select = function(items, _, callback)
-  assert(#items == 2, vim.inspect(items))
-  callback(items[1])
+vim.fn.getchar = function()
+  return string.byte("a")
 end
 assert(require("vimoi.api").put_hunk())
-vim.ui.select = original_select
+vim.fn.getchar = original_getchar
 merged = require("vimoi.core.util").buffer_text(source_buf)
 assert(merged:find("inside = true\nboundary = manual\n{{ end }}", 1, true), merged)

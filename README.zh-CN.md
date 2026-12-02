@@ -111,8 +111,13 @@ ignore 规则；查询耗时较长时可用 `:VimoiCancel` 取消。
 | `"partial"` | 仅应用无歧义修改，通过通知报告跳过项；不询问、不打开 quickfix。 |
 
 re-add 和单 hunk 操作默认 `"interactive"`，host 格式化默认 `"atomic"`。一个 hunk
-可以拆成多个 edit，因此 `dp` 也可以部分成功。每次询问前先定位 source 候选及 target
-hunk、展开折叠。quickfix 中回车跳转，`:cnext` / `:cprev` 逐项查看；位置考虑了本次
+可以拆成多个 edit，因此 `dp` 也可以部分成功。每次询问前先定位 target hunk 并展开折叠。
+居中浮窗复用 source buffer，顶部固定显示提示和待插入内容。
+source 落点用醒目的 inline 标签（`a`、`s`、`d` 等）标出，按对应
+标签选择，`Esc` / `Ctrl-C` 跳过。顶部高亮预览最多四行、每行 80 个字符，超长以
+`...` 省略。通过原生 `getchar` 等待按键；按完后关闭浮窗、清除标记，重新检查 buffer
+和渲染上下文，再写回。
+quickfix 中回车跳转，`:cnext` / `:cprev` 逐项查看；位置考虑了本次
 已应用的修改。成功的交互重试仅清理自己当前的问题列表。
 
 ```lua

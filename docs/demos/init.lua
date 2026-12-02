@@ -6,7 +6,6 @@ local deps = {
   blink = "blink.cmp",
   conform = "conform.nvim",
   matchup = "vim-matchup",
-  picker = "snacks.nvim",
 }
 for key, directory in pairs(deps) do
   local path = vim.env["VIMOI_DEMO_" .. key:upper()] or vim.fn.stdpath("data") .. "/lazy/" .. directory
@@ -14,7 +13,6 @@ for key, directory in pairs(deps) do
     (key == "blink" and (demo == "completion" or demo == "diagnostics"))
     or (key == "conform" and demo == "format")
     or (key == "matchup" and demo == "navigation")
-    or (key == "picker" and demo == "diff")
   then
     assert(vim.fn.isdirectory(path) == 1, "missing demo dependency: " .. path)
     vim.opt.runtimepath:prepend(path)
@@ -23,10 +21,6 @@ end
 if demo == "navigation" then
   vim.g.matchup_treesitter_enabled = true
   vim.g.matchup_matchparen_offscreen = { method = "status_manual" }
-end
-if demo == "diff" then
-  require("snacks").setup({ picker = { enabled = true, ui_select = true } })
-  require("snacks.picker").setup()
 end
 vim.cmd("filetype plugin indent on")
 vim.cmd("syntax enable")
@@ -347,6 +341,38 @@ if demo == "buffers" then
   vim.api.nvim_set_current_buf(fixture.source_buf)
 else
   vim.cmd.edit(vim.fn.fnameescape(source))
+end
+
+if demo == "diff" then
+  local source_buf = vim.api.nvim_get_current_buf()
+  local namespace = vim.api.nvim_create_namespace("vimoi-merge-choice")
+  local timer = assert(vim.uv.new_timer())
+  _G.vimoi_demo_choice_timer = timer
+  -- Read actual labels/header during getchar, and the merge before undo.
+  timer:start(
+    0,
+    40,
+    vim.schedule_wrap(function()
+      for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(source_buf, namespace, 0, -1, { details = true })) do
+        if mark[4].virt_text then
+          observed.choice_labels = observed.choice_labels or {}
+          observed.choice_labels[mark[4].virt_text[1][1]] = true
+        end
+      end
+      for _, win in ipairs(vim.api.nvim_list_wins()) do
+        local config = vim.api.nvim_win_get_config(win)
+        if config.relative == "editor" and not config.focusable then
+          local buf = vim.api.nvim_win_get_buf(win)
+          local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+          if text:find("search: true", 1, true) then
+            observed.choice_preview = text
+          end
+        end
+      end
+      local text = table.concat(vim.api.nvim_buf_get_lines(source_buf, 0, -1, false), "\n")
+      observed.choice_applied = observed.choice_applied or text:find("search: true", 1, true) ~= nil
+    end)
+  )
 end
 
 if demo == "format" then

@@ -183,14 +183,14 @@ local function merge(mode, opts)
   return { merged = result.merged, skipped = result.skipped, reasons = result.reasons }
 end
 
----Put the current hunk into the peer window; rendering/choices may be asynchronous.
+---Put the current hunk into the peer window; rendering may be asynchronous; placement labels use modal input.
 ---@param opts? { mode?: VimoiMergeMode }
 ---@return boolean?
 function M.put_hunk(opts)
   return util.async(merge, "put", opts)
 end
 
----Get the peer hunk into the current window; rendering/choices may be asynchronous.
+---Get the peer hunk into the current window; rendering may be asynchronous; placement labels use modal input.
 ---@param opts? { mode?: VimoiMergeMode }
 ---@return boolean?
 function M.get_hunk(opts)

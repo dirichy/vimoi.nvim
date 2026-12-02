@@ -1,4 +1,9 @@
 local ok, result = xpcall(function()
+  if _G.vimoi_demo_choice_timer then
+    _G.vimoi_demo_choice_timer:stop()
+    _G.vimoi_demo_choice_timer:close()
+    _G.vimoi_demo_choice_timer = nil
+  end
   -- Run after the tape's actual keystrokes, before quitting. No fixture mutations.
   local demo = vim.env.VIMOI_DEMO or "preview"
   local fixture = vim.g.vimoi_demo
@@ -130,6 +135,9 @@ local ok, result = xpcall(function()
   elseif demo == "diff" or demo == "readd" then
     assert(view and not view.preview and not view.loading, "file diff is not ready")
     if demo == "diff" then
+      assert(observed.choice_labels and vim.tbl_count(observed.choice_labels) == 3, "source labels were not shown")
+      assert(observed.choice_preview, "fixed hunk header was not shown")
+      assert(observed.choice_applied, "label selection did not apply the insertion before undo")
       local target = table.concat(vim.api.nvim_buf_get_lines(view.target_buf, 0, -1, false), "\n")
       assert(target:find("theme: light", 1, true), "do did not get rendered source into target")
       assert(target:find("search: true", 1, true) and not source:find("search: true", 1, true), "insertion undo failed")
@@ -173,6 +181,9 @@ local ok, result = xpcall(function()
     matches = vim.tbl_keys(observed.matches),
     format_states = observed.format_states,
     hovers = observed.hovers,
+    choice_labels = observed.choice_labels,
+    choice_preview = observed.choice_preview,
+    choice_applied = observed.choice_applied,
   }
   return result
 end, debug.traceback)

@@ -368,7 +368,11 @@ wrapper 报告未写回项，render 不管理 UI。
 
 `merge/apply.lua` 是 re-add、单 hunk put/get 与 host format 共用的唯一合并入口：
 规划、按 atomic/interactive/partial 处理 choice、转义并重建 map，最后一次写回 source。
-交互选择先定位 source 首个候选及 target hunk、用原生 zv 展开折叠；其他模式不弹 UI。
+交互选择由 `merge/choice.lua` 定位 source 候选及 target hunk、用原生 zv 展开折叠；
+独立浮窗复用 source buffer，用 inline extmark 显示落点标签；固定顶部区域用临时
+scratch buffer 展示提示和高亮的待插入内容。两区边框拼接，不依赖原 source 窗口尺寸。
+原生 getchar 读取标签后关闭浮窗、清理标记（包括 Esc/Ctrl-C），顶部 buffer 随窗口销毁；
+共享合并入口再检查快照，其他模式不显示标签。
 render.edit_output 只暂存 formatter 草稿、保护消费者并恢复 accepted output，复用相同合并
 入口，不再另写全成功判断。格式化的 mode 可由 setup 及单次 opts 覆盖，默认 atomic。
 quickfix 由交互模式的 wrapper 报告，不属于合并核心。

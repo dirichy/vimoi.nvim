@@ -9,9 +9,9 @@ local target_text =
   trace.output:gsub("left=old", "left=new"):gsub("alice", "bob"):gsub("inside=true\n", "inside=true\nadded=true\n")
 local source, target, state, view
 local choices = 0
-vim.ui.select = function(items, _, done)
+vim.fn.getchar = function()
   choices = choices + 1
-  done(items[1])
+  return string.byte("a")
 end
 local function fixture(diff)
   vim.cmd.cclose()
@@ -110,18 +110,14 @@ for _, mode in ipairs({ "atomic", "partial", "interactive" }) do
   assert(state.editing == nil and vim.bo[state.buf].readonly and not vim.bo[state.buf].modifiable)
 end
 
--- Real asynchronous selection keeps the transaction pending, then commits once.
+-- A modal selection keeps the formatter transaction protected until input returns.
 fixture(false)
-vim.ui.select = function(items, _, done)
-  vim.defer_fn(function()
-    done(items[1])
-  end, 20)
+vim.fn.getchar = function()
+  assert(state.editing and util.buffer_text(source) == original)
+  return string.byte("a")
 end
-assert(actions.format({ buf = source, mode = "interactive", gotmpl = false, host = { provider = "conform" } }) == nil)
-assert(state.editing and util.buffer_text(source) == original)
-assert(vim.wait(2000, function()
-  return state.editing == nil
-end, 5))
+assert(actions.format({ buf = source, mode = "interactive", gotmpl = false, host = { provider = "conform" } }))
+assert(state.editing == nil)
 assert(util.buffer_text(source):find("added=true", 1, true))
 assert(sessions.is_current(source, state.map) and not vim.bo[state.buf].modifiable)
 
@@ -155,4 +151,4 @@ end
 assert(actions.format({ buf = source, mode = "atomic", gotmpl = false, host = { provider = "conform" } }))
 assert(#messages == 0, "successful formatting produced a notification")
 vim.notify = notify
-print("Shared merge modes: re-add, single hunks, formatter drafts, async choices and configuration overrides verified")
+print("Shared merge modes: re-add, single hunks, formatter drafts, modal choices and configuration overrides verified")

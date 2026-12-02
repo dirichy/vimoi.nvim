@@ -25,19 +25,6 @@ local function choice_candidates(trace, choice)
       .. edit.replacement
       .. trace.output:sub(edit.rendered_end_byte + 1)
     if predicted and predicted.output == expected then
-      local row, col = source_map.byte_to_position(trace, "source", edit.start_byte)
-      if edit.end_byte > edit.start_byte then
-        edit.label = ("line %d:%d  replace %q with %q"):format(
-          row + 1,
-          col + 1,
-          trace.source:sub(edit.start_byte + 1, edit.end_byte),
-          edit.replacement
-        )
-      else
-        local first, last = source_map.line_range(trace, "source", row, 1)
-        local line = trace.source:sub(first + 1, last):gsub("\n$", "")
-        edit.label = ("line %d:%d  %s▸%s"):format(row + 1, col + 1, line:sub(1, col), line:sub(col + 1))
-      end
       candidates[#candidates + 1] = edit
     end
   end
@@ -104,33 +91,7 @@ function M.apply(source, trace, target, opts)
       local reason = #candidates == 0 and "no static placement produces the requested result"
         or "edit has ambiguous source placement"
       if #candidates > 1 and mode == "interactive" then
-        local view = opts.view
-        if view and require("vimoi.compare").is_valid(view) then
-          local target_line =
-            math.max(1, math.min(choice.hunk.target_start_line, vim.api.nvim_buf_line_count(view.target_buf)))
-          vim.api.nvim_win_set_cursor(view.target_win, { target_line, 0 })
-          vim.api.nvim_win_call(view.target_win, function()
-            vim.cmd.normal({ "zv", bang = true })
-          end)
-        end
-        local source_end = #trace.source - (trace.source:sub(-1) == "\n" and 1 or 0)
-        local row, col = source_map.byte_to_position(trace, "source", math.min(candidates[1].start_byte, source_end))
-        local win = view and require("vimoi.compare").is_valid(view) and view.source_win or vim.fn.bufwinid(source)
-        if win ~= -1 then
-          vim.api.nvim_set_current_win(win)
-        else
-          vim.api.nvim_set_current_buf(source)
-        end
-        vim.api.nvim_win_set_cursor(0, { row + 1, col })
-        vim.cmd.normal({ "zv", bang = true })
-        item = util.await(function(done)
-          vim.ui.select(candidates, {
-            prompt = "Choose where to insert the target hunk in the chezmoi template:",
-            format_item = function(candidate)
-              return candidate.label
-            end,
-          }, done)
-        end)
+        item = require("vimoi.merge.choice").select(source, trace, candidates, opts.view)
         if not valid() then
           return nil, "source or rendering context changed; merge cancelled"
         end
