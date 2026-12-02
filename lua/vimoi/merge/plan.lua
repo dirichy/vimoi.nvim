@@ -236,10 +236,7 @@ local function apply_source_edits(parts, edits)
       local trailing_brace = touches_tag and after:sub(-1) == "{"
       if trailing_brace or after:find("{{", 1, true) then
         -- Escape entire brace runs so no leftover brace can join an inserted tag.
-        after = after:gsub("{{+", '{{ "%0" }}')
-        if touches_tag and after:sub(-1) == "{" then
-          after = after:sub(1, -2) .. '{{ "{" }}'
-        end
+        after = util.escape_template_text(after, touches_tag)
         local first, old_end, replacement = changed_bytes(before, after)
         source_edits[#source_edits + 1] = {
           start_byte = start_byte + scan_start + first,

@@ -628,7 +628,19 @@ function Source:enabled()
 end
 
 function Source:get_trigger_characters()
-  return { ".", "$", "/", '"', "`" }
+  local characters = { ".", "$", "/", '"', "`" }
+  local sessions = package.loaded["vimoi.render"]
+  if require("vimoi").config.completion.host and sessions and vim.bo.filetype == "gotmpl" then
+    local state = sessions.get(vim.api.nvim_get_current_buf())
+    for _, client in ipairs(vim.lsp.get_clients({ bufnr = state.buf, method = "textDocument/completion" })) do
+      for _, char in ipairs(client.server_capabilities.completionProvider.triggerCharacters or {}) do
+        if not vim.tbl_contains(characters, char) then
+          characters[#characters + 1] = char
+        end
+      end
+    end
+  end
+  return characters
 end
 
 ---@class VimoiBlinkCompletionResponse
@@ -636,26 +648,60 @@ end
 ---@field is_incomplete_forward boolean
 ---@field is_incomplete_backward boolean
 
----@param context { bufnr?: integer, cursor?: integer[] } Cursor uses a one-based row and byte column.
+---@class VimoiBlinkContext
+---@field bufnr? integer
+---@field cursor? integer[] One-based row and byte column.
+---@field trigger? { kind: string|integer, character?: string }
+
+---@param context VimoiBlinkContext
 ---@param callback fun(response: VimoiBlinkCompletionResponse)
 ---@return fun() cancel Suppresses delivery; the shared data lookup may still finish.
 function Source:get_completions(context, callback)
   local position = context.cursor or vim.api.nvim_win_get_cursor(0)
   local row, col = position[1] - 1, position[2]
-  local cancelled = false
+  local cancelled, cancel_host = false, nil
   complete(context.bufnr or vim.api.nvim_get_current_buf(), row, col, function(items)
     if cancelled then
       return
     end
-    callback({
-      is_incomplete_forward = false,
-      is_incomplete_backward = false,
-      items = items,
-    })
+    local function deliver(host_items, active)
+      if cancelled then
+        return
+      end
+      callback({
+        is_incomplete_forward = active,
+        is_incomplete_backward = active,
+        items = vim.list_extend(items, host_items),
+      })
+    end
+    if require("vimoi").config.completion.host then
+      cancel_host = require("vimoi.editor.host_completion").complete(context, deliver)
+    else
+      deliver({}, false)
+    end
   end)
   return function()
     cancelled = true
+    if cancel_host then
+      cancel_host()
+    end
   end
+end
+
+function Source:resolve(item, callback)
+  if item._vimoi_host then
+    return require("vimoi.editor.host_completion").resolve(item, callback)
+  end
+  callback(item)
+end
+
+function Source:execute(_, item, callback, default_implementation)
+  if item._vimoi_host then
+    require("vimoi.editor.host_completion").execute(item, callback, default_implementation)
+    return
+  end
+  default_implementation()
+  callback()
 end
 
 return Source

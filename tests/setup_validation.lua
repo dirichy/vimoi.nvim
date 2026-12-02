@@ -23,6 +23,7 @@ for _, input in ipairs({
   '{"keymaps":{"diff":true}}',
   '{"keymaps":{"unknown":"x"}}',
   '{"completion":false}',
+  '{"completion":{"host":"yes"}}',
   '{"completion":{"mask":"yes"}}',
   '{"completion":{"mask":{}}}',
   '{"diagnostics":{"enabled":"yes"}}',

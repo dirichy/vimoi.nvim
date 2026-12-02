@@ -197,4 +197,16 @@ function M.changed_bytes(before, after)
     after:sub(common_prefix_bytes + 1, #after - common_suffix_bytes)
 end
 
+---Escape literal brace runs, including a trailing brace next to a template tag.
+---@param text string
+---@param following_tag? boolean
+---@return string
+function M.escape_template_text(text, following_tag)
+  text = text:gsub("{{+", '{{ "%0" }}')
+  if following_tag and text:sub(-1) == "{" then
+    text = text:sub(1, -2) .. '{{ "{" }}'
+  end
+  return text
+end
+
 return M

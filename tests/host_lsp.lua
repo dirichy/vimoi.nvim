@@ -61,6 +61,40 @@ assert(
   "Lua LSP did not return variable hover documentation"
 )
 vim.api.nvim_win_close(assert(hover_win), true)
+-- The blink source maps real host candidates back past an inline template tag.
+local completion_source = require("vimoi.blink").new()
+source = "{{ if true }}local x = math.ab{{ end }}\n"
+util.set_buffer_text(buf, source)
+state = sessions.update(buf, assert(await(source_map.trace, source)))
+local col = assert(source:find("ab", 1, true)) + 1
+vim.api.nvim_win_set_cursor(0, { 1, col })
+local candidate, requested = nil, false
+assert(
+  vim.wait(10000, function()
+    if not requested then
+      requested = true
+      completion_source:get_completions({ bufnr = buf, cursor = { 1, col } }, function(response)
+        for _, item in ipairs(response.items) do
+          if item.label:match("^abs") then
+            candidate = item
+          end
+        end
+        requested = false
+      end)
+    end
+    return candidate ~= nil
+  end, 100),
+  "Lua LSP did not return math.abs completion"
+)
+assert(candidate.textEdit.range.start.character == col - 2)
+local applied = false
+completion_source:execute({}, vim.deepcopy(candidate), function() end, function()
+  applied = true
+  vim.lsp.util.apply_text_edits({ candidate.textEdit }, buf, "utf-8")
+end)
+assert(applied and util.buffer_text(buf):find("math.abs", 1, true), util.buffer_text(buf))
 client:stop(true)
 vim.fn.delete(root, "rf")
-print("Real Lua LSP: rendered formatting and source-position hover with native client attachment retained")
+print(
+  "Real Lua LSP: rendered formatting, source-position hover and blink completion with native client attachment retained"
+)

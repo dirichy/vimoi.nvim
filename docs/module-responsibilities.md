@@ -344,3 +344,13 @@ FileType；诊断层不改 buftype，不重放事件，也不解除原生 client
 client.offset_encoding 转换列，异步返回时校验窗口、光标、map 和 output changedtick。
 原生 open_floating_preview 在源码上下文显示聚合文档，不把 output 的返回范围套到
 source，不临时切换到 output 窗口。测试覆盖编码、静态范围、过期响应及真实 LuaLS。
+
+## 宿主补全
+
+`blink.lua` 聚合原有模板候选与 `editor/host_completion.lua` 的宿主候选，后者按
+source 光标选择静态片段和首次执行，请求共享 output 的 LSP。直接转换明确的编辑
+范围，不走全文 diff/re-add；`core/util.escape_template_text` 与 merge.plan 共用
+字面量转义规则。候选携带校验闭包，避免 blink 深拷贝破坏 map 身份；接受前重新检查
+版本及光标。resolve 只补充文档，不允许额外编辑或 command 绕过过滤。普通 snippet
+由 blink 展开；解析和转义只在 execute 接受时运行，需要转义或带变量/choice 的 snippet
+在接受时拒绝。

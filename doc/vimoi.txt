@@ -99,6 +99,7 @@ The available options and their defaults are: >lua
       format = { gotmpl = true, host = false },
       completion = {
         enabled = true,
+        host = true,
         mask = "hint",
       },
       diagnostics = {
@@ -826,6 +827,21 @@ contents into a new completion context.
 Outside actions, block snippets complete if, ifelse, range, with, define, block,
 and comment into full templates with editable placeholders. Items use standard
 LSP snippet format and blink's configured snippet engine; comments are excluded.
+
+Static text also receives host LSP candidates from the shared rendered buffer.
+Requires current output and an attached host server. completion.host defaults to
+true; set it to false to disable host candidates separately. The source cursor
+selects a literal fragment; its first execution supplies output coordinates.
+Repeated fragments edit their shared source. Only main edits within that fragment
+are accepted; literal {{ uses re-add escaping. Multi-line text and ordinary
+placeholder snippets are supported. Snippet parsing and template escaping only run
+for the accepted item, not the entire candidate list. Snippets requiring template
+escaping, variables or choices are rejected on acceptance. Additional edits and commands are filtered;
+resolve only adds documentation/detail and cancels acceptance if it introduces
+edits or commands. Cursor, source/output or context changes reject old candidates.
+Host responses require fresh requests on further typing. Blink owns text insertion,
+undo and snippet expansion; host completion does not use format/re-add's whole-file
+diff. Only blink is integrated; no omnifunc interface is installed.
 
 Completion loads and caches data asynchronously on demand until invalidation.
 The cached data view replaces runtime-only fields before exposing it to consumers.

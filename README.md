@@ -336,6 +336,20 @@ each plugin's existing configuration.
 
 ### blink.cmp
 
+The same `vimoi` source also provides host LSP completion in static template text.
+Enable the host server as usual; an existing rendered result is required. Repeated
+fragments use their first execution, and acceptance edits their shared source.
+Disable host candidates separately with `setup({ completion = { host = false } })`.
+
+Host edits must stay within the source cursor's static fragment. Literal `{{` is
+escaped automatically. Cross-fragment edits, additional edits (such as imports),
+and commands are filtered; resolve-time additions also cancel acceptance. Multi-line
+text and ordinary placeholder snippets are supported. Snippet parsing and template
+escaping run only when accepting an item. Snippets requiring template escaping,
+variables, or choices are currently rejected on acceptance. Further typing or
+cursor movement invalidates old candidates and triggers fresh requests. Only blink
+is supported; native omnifunc is not configured.
+
 Register Vimoi's completion source in [blink.cmp](https://github.com/Saghen/blink.cmp):
 
 ```lua

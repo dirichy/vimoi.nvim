@@ -35,7 +35,7 @@
 | 文件类型识别与懒加载 | source 根目录内识别模板和特殊文件；普通 managed source 按真实 target 判断类型并保留原生初始化回调。源文件规则统一在 `core/source.lua`，Neovim 检测与注册位于 `editor/filetype.lua`，不建立全部 target 的属性索引 |
 | 宿主语言高亮 | 普通模板按真实 target 路径识别宿主语言，复用 CLI 路径缓存；默认渲染高亮、可选 gotmpl injection、模板背景色、脚本 shebang 与无 parser 时的 syntax 回退，特殊文件保留自身规则 |
 | 路径跳转 | 增强 gf / gF，支持 include、includeTemplate、template、glob、ignore/remove、symlink 等；多匹配使用 picker |
-| blink.cmp 补全 | 常用模板函数、data 字段、局部变量和 chezmoi 路径；action 外有 if/ifelse/range/with/define/block/comment snippet。可选 data 值说明，通过布尔值或完整字段路径函数控制展示并过滤嵌套值。目前只集成 blink |
+| blink.cmp 补全 | 常用模板函数、data 字段、局部变量和 chezmoi 路径；action 外有 if/ifelse/range/with/define/block/comment snippet。可选 data 值说明，通过布尔值或完整字段路径函数控制展示并过滤嵌套值。静态区域接入宿主 LSP，主编辑限于光标所在片段，复用字面量转义，过滤额外编辑及 command；目前只集成 blink |
 | 宿主 hover 文档 | `api.hover` 将源码静态光标映射到 output，复用宿主 LSP；支持 UTF 编码、多 client 文档及过期响应过滤，跳过 tag/未执行分支，重复区域取首次执行 |
 | 模板格式化 | `VimoiFormat` / `api.format`；基于 gotmpl 语法树，调整行首单行标签缩进，包括赋值、输出、调用及控制标签；保留尾部文本，左 trim 标签采用外部缩进，其余采用内部缩进；支持嵌套与单步撤销，保留输出文本和 trim，不执行模板 |
 | 模板块匹配 | 为可选 vim-matchup 提供 Tree-sitter 查询，支持 trim、嵌套和 else 链；不自行覆盖 `%` |

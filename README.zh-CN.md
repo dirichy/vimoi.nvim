@@ -309,6 +309,16 @@ Conform 配置见[插件整合 → conform.nvim](#conformnvim)。
 
 ### blink.cmp
 
+同一个 `vimoi` source 现在也提供宿主 LSP 补全：照常启用宿主服务器，在模板静态区域输入即可。
+需要已有渲染结果；重复区域使用首次执行的位置，接受后修改共享源码。可用
+`setup({ completion = { host = false } })` 单独关闭宿主候选。
+
+宿主候选只允许修改光标所属的静态片段，普通文本中的 `{{` 自动转义；跨片段编辑、额外编辑
+（如自动 import）和 command 会被过滤，resolve 后新增的这些操作也会取消接受。支持多行文本和
+普通占位符 snippet；snippet 解析和模板转义只在接受时检查选中项，需要模板转义或带变量、
+choice 的 snippet 在接受时拒绝。
+请求后继续输入或移动光标会使旧候选失效，并重新请求。仅接入 blink，不设置原生 omnifunc。
+
 使用 [blink.cmp](https://github.com/Saghen/blink.cmp) 时，注册 Vimoi 补全 source：
 
 ```lua

@@ -78,6 +78,7 @@ setup 只初始化本地状态，不运行 chezmoi，也不为监听而遍历 so
       format = { gotmpl = true, host = false },
       completion = {
         enabled = true,
+        host = true,
       },
       diagnostics = {
         enabled = true,
@@ -643,6 +644,16 @@ Sprig 函数、来自 `chezmoi data` 的 `.` 字段、当前作用域内已声�
 action 外提供 if、ifelse、range、with、define、block 和 comment 块 snippet，
 展开后可编辑占位符。候选使用标准 LSP snippet 格式，交给 blink 配置的 snippet 引擎；
 注释中不提供这些候选。
+
+静态区域也提供共享 output 的宿主 LSP 候选，需要当前渲染结果及已绑定的宿主服务器。
+completion.host 默认为 true，设为 false 可单独关闭。按 source 光标选择静态片段，
+通过首次执行位置请求并映射编辑；重复片段写回共享源码。只接受属于该片段的主编辑，
+普通文本中的 {{ 复用 re-add 转义。支持多行文本及普通占位符 snippet；需要模板转义的
+snippet、变量和 choice 在接受时拒绝；解析和转义只检查选中的一项，不遍历候选列表。
+额外编辑和 command 被过滤，resolve 只补充说明，
+若返回额外编辑或 command 则取消接受。光标、source/output 或上下文变化后拒绝旧候选。
+候选标记为需重新请求，避免继续输入时复用旧坐标。编辑由 blink 应用，保留其撤销及
+snippet 引擎；不经过 format/re-add 的全文 diff。只有 blink 接口，没有 omnifunc 接口。
 
 字段和 glob 目标路径补全按需异步读取并缓存 data；source/template 路径直接使用配置的
 source root。上下文只覆盖根表及 chezmoi 字段，不深拷贝无关数据，嵌套缓存数据只读。
