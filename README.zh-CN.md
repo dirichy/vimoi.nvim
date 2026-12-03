@@ -30,19 +30,19 @@
 }
 ```
 
-使用其他插件管理器时，安装后调用 [require("vimoi").setup()](doc/vimoi.cnx#L841) 即可。
+使用其他插件管理器时，安装后调用 [require("vimoi").setup()](doc/vimoi.cnx#L711) 即可。
 
-Vimoi 自动识别[标准 chezmoi 路径](doc/vimoi.cnx#L44)，无需额外配置。推荐安装 gotmpl Treesitter parser，以启用[模板格式化](#格式化)、[语法感知补全](#补全)和[块匹配](doc/vimoi.cnx#L611)。如果使用 [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter)，可以执行：
+Vimoi 自动识别[标准 chezmoi 路径](doc/vimoi.cnx#L494)，无需额外配置。推荐安装 gotmpl Treesitter parser，以启用[模板格式化](#格式化)、[语法感知补全](#补全)和[块匹配](doc/vimoi.cnx#L78)。如果使用 [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter)，可以执行：
 
 ```vim
 :TSInstall gotmpl
 ```
 
-通过 [:VimoiFiles](doc/vimoi.cnx#L305) 选择一个受 chezmoi 管理的文件，然后使用：
+通过 [:VimoiFiles](doc/vimoi.cnx#L607) 选择一个受 chezmoi 管理的文件，然后使用：
 
-- [:VimoiToggle](doc/vimoi.cnx#L313) 在模板与实际文件之间切换。
-- [:VimoiDiff](doc/vimoi.cnx#L324) 比较模板输出与实际文件。
-- [:VimoiPreview](doc/vimoi.cnx#L319) 查看模板的实时渲染结果。
+- [:VimoiToggle](doc/vimoi.cnx#L615) 在模板与实际文件之间切换。
+- [:VimoiDiff](doc/vimoi.cnx#L626) 比较模板输出与实际文件。
+- [:VimoiPreview](doc/vimoi.cnx#L621) 查看模板的实时渲染结果。
 
 这些操作无需配置额外的按键或语言工具。日常使用的配置示例见[推荐配置](#推荐配置)。
 
@@ -54,7 +54,7 @@ Vimoi 提供了一种不同的方式：**比较渲染结果，但编辑模板源
 
 ### 模板感知 Diff
 
-执行 [:VimoiDiff](doc/vimoi.cnx#L324)，在两个窗口中分别查看模板源码（source）和实际文件（target）。
+执行 [:VimoiDiff](doc/vimoi.cnx#L626)，在两个窗口中分别查看模板源码（source）和实际文件（target）。
 
 模板表达式不会仅仅因为与其渲染结果不同而被标记为差异。两侧均可直接编辑，diff 随修改更新，也可以使用熟悉的 `[c`、`]c` 和折叠键浏览差异。
 
@@ -64,10 +64,10 @@ Vimoi 提供了一种不同的方式：**比较渲染结果，但编辑模板源
 
 | 按键 | 操作 |
 | --- | --- |
-| [do](doc/vimoi.cnx#L894) | 从另一侧取回当前 hunk |
-| [dp](doc/vimoi.cnx#L888) | 将当前 hunk 送到另一侧 |
-| [dO](doc/vimoi.cnx#L989) | 取回全部剩余修改 |
-| [dP](doc/vimoi.cnx#L987) | 送出全部剩余修改 |
+| [do](doc/vimoi.cnx#L768) | 从另一侧取回当前 hunk |
+| [dp](doc/vimoi.cnx#L762) | 将当前 hunk 送到另一侧 |
+| [dO](doc/vimoi.cnx#L863) | 取回全部剩余修改 |
+| [dP](doc/vimoi.cnx#L861) | 送出全部剩余修改 |
 
 操作方向始终相对于当前窗口。
 
@@ -98,11 +98,11 @@ print("Enabled")
 
 Vimoi 不会擅自决定写回位置，而是显示候选标签，由你选择。
 
-对于无法直接写回的动态内容，例如模板表达式生成的值，Vimoi 会通过 [quickfix](doc/vimoi.cnx#L482) 定位相关模板，供手动修改。
+对于无法直接写回的动态内容，例如模板表达式生成的值，Vimoi 会通过 [quickfix](doc/vimoi.cnx#L140) 定位相关模板，供手动修改。
 
 批量操作可以在一次合并中应用静态修改、处理歧义，并报告剩余问题。因此，即使部分修改无法自动写回，也不必放弃整个合并。
 
-详细规则见 [:help vimoi-merge](doc/vimoi.cnx#L482)。
+详细规则见 [:help vimoi-merge](doc/vimoi.cnx#L140)。
 
 ### 接入 chezmoi merge
 
@@ -127,7 +127,7 @@ chezmoi merge ~/.bashrc
 
 完成合并后，保存需要保留的文件并退出 Neovim。
 
-确保 Vimoi 在 Neovim 启动时完成 setup。如果 chezmoi 配置文件本身也是模板，请参考 [:help vimoi-chezmoi-merge](doc/vimoi.cnx#L533) 中的转义版本。
+确保 Vimoi 在 Neovim 启动时完成 setup。如果 chezmoi 配置文件本身也是模板，请参考 [:help vimoi-chezmoi-merge](doc/vimoi.cnx#L202) 中的转义版本。
 
 ## 编辑模板
 
@@ -137,16 +137,16 @@ chezmoi merge ~/.bashrc
 
 | 功能 | 支持 |
 | --- | --- |
-| [高亮](doc/vimoi.cnx#L565) | 同时显示模板语法和宿主语言语法 |
+| [高亮](doc/vimoi.cnx#L254) | 同时显示模板语法和宿主语言语法 |
 | [补全](#补全) | 模板数据、函数、变量、路径、块 snippet，以及宿主 LSP 候选 |
-| [诊断](doc/vimoi.cnx#L222) | 将宿主 LSP 和 nvim-lint 的诊断映射回模板 |
-| [Hover](doc/vimoi.cnx#L900) | 按 `K` 查看宿主语言文档或模板标签的渲染结果 |
+| [诊断](doc/vimoi.cnx#L300) | 将宿主 LSP 和 nvim-lint 的诊断映射回模板 |
+| [Hover](doc/vimoi.cnx#L774) | 按 `K` 查看宿主语言文档或模板标签的渲染结果 |
 
 Vimoi 复用已有的 Treesitter parser、LSP 服务器和 linter 配置，无需为模板单独配置语言服务器。补全可以通过 [blink.cmp](#补全) 接入，宿主语言工具基于当前模板的渲染结果工作。
 
 ### 格式化
 
-[:VimoiFormat](doc/vimoi.cnx#L358) 默认整理模板标签的缩进和结构。
+[:VimoiFormat](doc/vimoi.cnx#L657) 默认整理模板标签的缩进和结构。
 
 [配置宿主语言 formatter](#推荐配置)后，还可以同时格式化模板中的代码。Vimoi 将格式化产生的修改映射回模板，而不是用格式化后的渲染结果覆盖模板源码。
 
@@ -160,19 +160,19 @@ Vimoi 复用已有的 Treesitter parser、LSP 服务器和 linter 配置，无�
 
 推荐手动格式化时使用 `interactive`，保存时使用默认的 `atomic` 模式，避免自动格式化打断编辑。
 
-Vimoi 不绑定特定的格式化插件。通过一个[同步 formatter 函数](doc/vimoi.cnx#L923)，即可接入 Conform、LSP 或其他格式化工具。
+Vimoi 不绑定特定的格式化插件。通过一个[同步 formatter 函数](doc/vimoi.cnx#L797)，即可接入 Conform、LSP 或其他格式化工具。
 
 配置方式见[推荐配置](#推荐配置)。
 
 ## 预览与导航
 
-使用 [:VimoiPreview](doc/vimoi.cnx#L319) 查看模板的实时输出。预览包含尚未保存的修改，并与模板窗口同步滚动，无需反复保存文件或执行 `chezmoi apply`。
+使用 [:VimoiPreview](doc/vimoi.cnx#L621) 查看模板的实时输出。预览包含尚未保存的修改，并与模板窗口同步滚动，无需反复保存文件或执行 `chezmoi apply`。
 
-在模板中，[gf](doc/vimoi.cnx#L611) 和 [gF](doc/vimoi.cnx#L611) 可以跟随共享模板、include 和路径引用。如果使用 [vim-matchup](https://github.com/andymass/vim-matchup)，还可以通过 [%](doc/vimoi.cnx#L611) 在模板控制块之间跳转。
+在模板中，[gf](doc/vimoi.cnx#L78) 和 [gF](doc/vimoi.cnx#L78) 可以跟随共享模板、include 和路径引用。如果使用 [vim-matchup](https://github.com/andymass/vim-matchup)，还可以通过 [%](doc/vimoi.cnx#L78) 在模板控制块之间跳转。
 
-保存[共享模板或 chezmoi 配置](doc/vimoi.cnx#L845)后，相关 diff 和 preview 会自动刷新。例如，在合并过程中遇到由 `includeTemplate` 生成的动态内容，可以保留当前 diff 窗口，在额外分屏中跳转到共享模板进行修改，保存后原 diff 会自动更新。
+保存[共享模板或 chezmoi 配置](doc/vimoi.cnx#L715)后，相关 diff 和 preview 会自动刷新。例如，在合并过程中遇到由 `includeTemplate` 生成的动态内容，可以保留当前 diff 窗口，在额外分屏中跳转到共享模板进行修改，保存后原 diff 会自动更新。
 
-需要重新加载模板数据和依赖时，使用 [:VimoiRefresh](doc/vimoi.cnx#L346)；需要中断耗时的 chezmoi 任务时，使用 [:VimoiCancel](doc/vimoi.cnx#L352)。
+需要重新加载模板数据和依赖时，使用 [:VimoiRefresh](doc/vimoi.cnx#L645)；需要中断耗时的 chezmoi 任务时，使用 [:VimoiCancel](doc/vimoi.cnx#L651)。
 
 ## 推荐配置
 
@@ -217,7 +217,7 @@ Vimoi 不绑定特定的格式化插件。通过一个[同步 formatter 函数](
 
 模板和普通文件可以共用同一个 formatter 和格式化按键。对于模板，Vimoi 负责渲染及写回；对于普通文件，则直接调用 formatter。
 
-如果希望在保存时自动格式化，启用 [format_on_save](doc/vimoi.cnx#L923) 即可。手动格式化使用 `interactive` 模式，保存时使用 `atomic` 模式。
+如果希望在保存时自动格式化，启用 [format_on_save](doc/vimoi.cnx#L797) 即可。手动格式化使用 `interactive` 模式，保存时使用 `atomic` 模式。
 
 启用这些格式化入口时，请相应调整已有的格式化按键和保存 hook，避免重复执行。
 
@@ -245,33 +245,33 @@ require("blink.cmp").setup({
 
 禁用 gotmpl 中的自动括号，避免为模板函数添加普通函数调用的括号。
 
-Conform、blink.cmp、LSP 和 nvim-lint 均为可选集成。完整配置及其他接入方式见 [:help vimoi-setup](doc/vimoi.cnx#L44)。
+Conform、blink.cmp、LSP 和 nvim-lint 均为可选集成。完整配置及其他接入方式见 [:help vimoi-setup](doc/vimoi.cnx#L494)。
 
 ## 命令与按键
 
 | 命令 | 用途 |
 | --- | --- |
-| [:VimoiFiles](doc/vimoi.cnx#L305) | 选择受管理的文件 |
-| [:VimoiToggle](doc/vimoi.cnx#L313) | 切换 source / target |
-| [:VimoiDiff](doc/vimoi.cnx#L324) | 打开模板感知 diff |
-| [:VimoiDiffGetAll](doc/vimoi.cnx#L391) | 批量取回修改 |
-| [:VimoiDiffPutAll](doc/vimoi.cnx#L387) | 批量送出修改 |
-| [:VimoiPreview](doc/vimoi.cnx#L319) | 实时预览 |
-| [:VimoiFormat](doc/vimoi.cnx#L358) | 格式化当前 buffer |
-| [:VimoiRefresh](doc/vimoi.cnx#L346) | 刷新数据与依赖 |
-| [:VimoiCancel](doc/vimoi.cnx#L352) | 取消运行中的任务 |
+| [:VimoiFiles](doc/vimoi.cnx#L607) | 选择受管理的文件 |
+| [:VimoiToggle](doc/vimoi.cnx#L615) | 切换 source / target |
+| [:VimoiDiff](doc/vimoi.cnx#L626) | 打开模板感知 diff |
+| [:VimoiDiffGetAll](doc/vimoi.cnx#L667) | 批量取回修改 |
+| [:VimoiDiffPutAll](doc/vimoi.cnx#L663) | 批量送出修改 |
+| [:VimoiPreview](doc/vimoi.cnx#L621) | 实时预览 |
+| [:VimoiFormat](doc/vimoi.cnx#L657) | 格式化当前 buffer |
+| [:VimoiRefresh](doc/vimoi.cnx#L645) | 刷新数据与依赖 |
+| [:VimoiCancel](doc/vimoi.cnx#L651) | 取消运行中的任务 |
 
 Vimoi 默认不设置全局按键。以下映射仅在相应的 buffer 或窗口中生效：
 
 | 范围 | 默认映射 |
 | --- | --- |
-| 模板 source | [K](doc/vimoi.cnx#L900) |
-| 模板及 symlink source | [gf](doc/vimoi.cnx#L611)、[gF](doc/vimoi.cnx#L611) |
-| 模板 diff | [do](doc/vimoi.cnx#L894)、[dp](doc/vimoi.cnx#L888)、[dO](doc/vimoi.cnx#L989)、[dP](doc/vimoi.cnx#L987) 及[同步折叠键](doc/vimoi.cnx#L1005) |
+| 模板 source | [K](doc/vimoi.cnx#L774) |
+| 模板及 symlink source | [gf](doc/vimoi.cnx#L78)、[gF](doc/vimoi.cnx#L78) |
+| 模板 diff | [do](doc/vimoi.cnx#L768)、[dp](doc/vimoi.cnx#L762)、[dO](doc/vimoi.cnx#L863)、[dP](doc/vimoi.cnx#L861) 及[同步折叠键](doc/vimoi.cnx#L879) |
 
-已有的 [K](doc/vimoi.cnx#L900) 映射和自定义 `keywordprg` 会保留。可以通过 [opts.keymaps](doc/vimoi.cnx#L44) 修改映射，或将对应选项设为 `false` 以禁用。
+已有的 [K](doc/vimoi.cnx#L774) 映射和自定义 `keywordprg` 会保留。可以通过 [opts.keymaps](doc/vimoi.cnx#L494) 修改映射，或将对应选项设为 `false` 以禁用。
 
-完整命令、映射及 Lua API 见 [:help vimoi-commands](doc/vimoi.cnx#L303) 和 [:help vimoi-api](doc/vimoi.cnx#L727)。
+完整命令、映射及 Lua API 见 [:help vimoi-commands](doc/vimoi.cnx#L605) 和 [:help vimoi-api](doc/vimoi.cnx#L705)。
 
 ## 限制
 
@@ -283,9 +283,9 @@ Vimoi 默认不设置全局按键。以下映射仅在相应的 buffer 或窗口
 | Treesitter | 缺少 parser 时，基础预览、diff 和写回使用实验性回退；模板格式化和块匹配需要 gotmpl parser。 |
 | 文件 | 仅支持 UTF-8 文本和标准模板分隔符，暂不支持透明编辑加密 source。 |
 
-更多细节见 [:help vimoi-limitations](doc/vimoi.cnx#L1027)。
+更多细节见 [:help vimoi-limitations](doc/vimoi.cnx#L895)。
 
-遇到问题时，可以运行 [:checkhealth vimoi](doc/vimoi.cnx#L1075) 检查环境。
+遇到问题时，可以运行 [:checkhealth vimoi](doc/vimoi.cnx#L938) 检查环境。
 
 ## 更多文档
 
