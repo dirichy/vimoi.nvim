@@ -1,112 +1,112 @@
 # vimoi.nvim
 
-像编辑普通源代码一样编辑 chezmoi 模板。
+在 Neovim 中像编辑普通源代码一样编辑 [chezmoi](https://www.chezmoi.io/) 模板。
 
-vimoi.nvim 为 [chezmoi](https://www.chezmoi.io/) 模板提供宿主语言高亮、补全、诊断和格式化，让你继续使用熟悉的 Neovim 语言工具。它还支持模板感知的 diff，在保留模板表达式的同时，将实际文件中的修改合并回模板。
+- **[编辑模板](#编辑模板)**：在保留模板语法的同时，使用宿主语言的高亮、补全、诊断、hover 和格式化。
+- **[合并修改](#比较与合并修改)**：比较模板渲染结果与实际文件，在两者之间双向传递修改，而不破坏模板表达式。
+- **[实时预览](#预览与导航)**：直接查看未保存的模板将生成什么内容。
 
 [English](README.md) · [中文帮助](doc/vimoi.cnx)
 
-> 项目目前处于 alpha 阶段，API 和行为可能变化。目前在 Linux 上测试。
+> 项目处于 alpha 阶段，API 和行为可能变化。目前在 Linux 上测试。
 
-演示从一份 target 已有修改的 Lua 模板开始：先在 source 中正常编辑和格式化，再打开 diff 合并两侧修改。全程约一分钟，可以按三段观看：
+下面的演示从编辑和格式化一份 Lua 模板开始，随后合并实际文件中的修改，直到两侧不再存在差异。
 
-1. **宿主语言编辑**：在模板中接受 Lua 补全并阅读文档；写出长行后出现 warning，一次格式化同时整理 Lua 代码与模板标签缩进。
-2. **静态与 choice 合并**：用 `dp` 将刚编辑的代码送到 target，再用 `do` 取回 target 新增的内容；插入位置有歧义时，通过标签选择放在模板块内还是块后。
-3. **动态冲突与手动修复**：`do` 无法直接写回 include 生成的内容，quickfix 定位到调用处；沿 `gf` 打开共享模板，将 `before` 改为 `after` 并保存，依赖追踪使剩余差异自动消失。已解决的区域折起，显示合并进度。
+![编辑、格式化与合并模板](https://github.com/dirichy/vimoi.nvim/releases/download/demos/workflow.webp)
 
-[高清 MP4（可暂停观看）](https://github.com/dirichy/vimoi.nvim/releases/download/demos/workflow.mp4) · [录制日志](https://github.com/dirichy/vimoi.nvim/releases/download/demos/workflow-logs.zip)
-
-![编辑、格式化模板，并合并实际文件的修改](https://github.com/dirichy/vimoi.nvim/releases/download/demos/workflow.webp)
+[高清 MP4](https://github.com/dirichy/vimoi.nvim/releases/download/demos/workflow.mp4) · [演示剧本](docs/demos/storyboard.md)
 
 ## 快速开始
 
-需要 **Neovim 0.11+** 和 **chezmoi 2.x**。
+需要 Neovim 0.11+ 和 [chezmoi](https://www.chezmoi.io/) 2.x。
 
-使用 lazy.nvim 安装：
+使用 [lazy.nvim](https://github.com/folke/lazy.nvim) 安装：
 
 ```lua
-{ "dirichy/vimoi.nvim", lazy = false, opts = {} }
+{
+  "dirichy/vimoi.nvim",
+  lazy = false,
+  opts = {},
+}
 ```
 
-使用其他插件管理器时，安装后调用 `require("vimoi").setup()` 即可。使用标准 chezmoi 路径无需额外配置。
+使用其他插件管理器时，安装后调用 [require("vimoi").setup()](doc/vimoi.cnx#L841) 即可。
 
-如果使用 nvim-treesitter，通过 `:TSInstall gotmpl` 安装模板 parser，以获得模板格式化、语法感知补全和块匹配支持。
+Vimoi 自动识别[标准 chezmoi 路径](doc/vimoi.cnx#L44)，无需额外配置。推荐安装 gotmpl Treesitter parser，以启用[模板格式化](#格式化)、[语法感知补全](#补全)和[块匹配](doc/vimoi.cnx#L611)。如果使用 [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter)，可以执行：
 
-安装完成后，即可使用[命令表](#命令与按键)中的命令。
+```vim
+:TSInstall gotmpl
+```
 
-语言工具集成和常用按键见[推荐配置](#推荐配置)。
+通过 [:VimoiFiles](doc/vimoi.cnx#L305) 选择一个受 chezmoi 管理的文件，然后使用：
 
-## 编辑模板
+- [:VimoiToggle](doc/vimoi.cnx#L313) 在模板与实际文件之间切换。
+- [:VimoiDiff](doc/vimoi.cnx#L324) 比较模板输出与实际文件。
+- [:VimoiPreview](doc/vimoi.cnx#L319) 查看模板的实时渲染结果。
 
-### 语言支持
-
-在模板中编辑 Lua、Shell、Python 等代码时，不必放弃原有的语言工具。Vimoi 同时提供模板和宿主语言的编辑支持：
-
-- **高亮**：在同一个 buffer 中显示模板语法和宿主语言语法。
-- **补全**：通过 blink.cmp 补全模板数据、函数、变量、路径和控制结构，也可以在静态代码中使用宿主 LSP 补全。
-- **诊断**：将宿主 LSP 和 nvim-lint 的诊断映射回模板中的对应位置。
-- **Hover**：按 `K` 查看宿主语言文档，或查看模板标签对应的渲染输出。
-
-这些能力复用已有的 Treesitter parser、LSP 服务器和 linter 配置，无需为模板单独配置一套语言工具。
-
-### 格式化
-
-使用 `:VimoiFormat` 整理模板标签的缩进和结构。
-
-为 `format.formatter` 传入同步函数，还可以同时格式化宿主代码。模板传入渲染后的 buffer，普通文件直接传入原 buffer；调用期间它也是当前 buffer。Vimoi 将格式化产生的静态修改写回模板，而不是用格式化后的渲染结果覆盖模板源码。
-
-模板写回支持三种模式：
-
-- `interactive`：应用可写回的修改，落点不唯一时交互选择；动态内容通过 quickfix 手动处理。
-- `atomic`（默认）：只有全部修改均可无歧义写回时才应用格式化结果。
-- `partial`：仅写回无歧义的静态修改，跳过其他部分，可能只完成部分格式化。
-
-推荐在手动格式化时使用 `interactive`，保存时使用 `atomic`，避免自动格式化打断编辑。
-
-配置示例见[推荐配置](#推荐配置)，完整选项见 `:help vimoi.api.format()`。
+这些操作无需配置额外的按键或语言工具。日常使用的配置示例见[推荐配置](#推荐配置)。
 
 ## 比较与合并修改
 
-chezmoi 模板与实际文件通常并不相同。即使实际文件没有被修改，直接比较两者也会产生大量由模板表达式引起的差异。
+使用 chezmoi 管理配置文件时，有时直接修改实际文件比编辑模板更方便。但如果文件由模板生成，`chezmoi re-add` 无法将这些修改带回模板，普通 diff 也无法区分真正的修改与模板表达式产生的差异。
 
-`:VimoiDiff` 根据模板的**渲染结果**计算差异，但仍在 source 一侧显示可编辑的模板源码。你可以直接修改模板，并使用熟悉的 `[c`、`]c` 和折叠键浏览差异。
+Vimoi 提供了一种不同的方式：**比较渲染结果，但编辑模板源码。**
 
-### 在模板与实际文件之间传递修改
+### 模板感知 Diff
 
-Vimoi 扩展了 Neovim 的 diff 操作，使其能够处理模板与实际文件之间的修改：
+执行 [:VimoiDiff](doc/vimoi.cnx#L324)，在两个窗口中分别查看模板源码（source）和实际文件（target）。
+
+模板表达式不会仅仅因为与其渲染结果不同而被标记为差异。两侧均可直接编辑，diff 随修改更新，也可以使用熟悉的 `[c`、`]c` 和折叠键浏览差异。
+
+### 双向传递修改
+
+在 diff 中使用以下按键：
 
 | 按键 | 操作 |
 | --- | --- |
-| `do` | 从另一侧取回当前 hunk |
-| `dp` | 将当前 hunk 送到另一侧 |
-| `dO` | 取回全部剩余修改 |
-| `dP` | 送出全部剩余修改 |
+| [do](doc/vimoi.cnx#L894) | 从另一侧取回当前 hunk |
+| [dp](doc/vimoi.cnx#L888) | 将当前 hunk 送到另一侧 |
+| [dO](doc/vimoi.cnx#L989) | 取回全部剩余修改 |
+| [dP](doc/vimoi.cnx#L987) | 送出全部剩余修改 |
 
-操作方向始终相对于当前窗口，在 source 和 target 两侧均可使用。
+操作方向始终相对于当前窗口。
 
-将修改传入 target 时，Vimoi 使用渲染后的文本；传入 source 时，则尽可能将修改写回静态文本，同时保留模板表达式和控制结构。
+将修改送到 target 时，Vimoi 使用渲染后的文本；将修改带回 source 时，则修改模板中的静态内容，保留原有的模板表达式和控制结构。
 
-**这些操作只修改 buffer，不会自动保存文件或执行 `chezmoi apply`。**
+例如，模板中有以下内容：
 
-### 当修改无法直接写回时
+```gotmpl
+local home = {{ .chezmoi.homeDir | quote }}
+local timeout = 30
+```
 
-并非所有对实际文件的修改都能自动转换为对模板的修改。
+如果实际文件中的 `timeout` 被改为 `60`，可以通过 diff 将这个修改带回模板，而不影响 `home` 的模板表达式。
 
-例如，实际文件中新增的一行代码可能既可以放在模板控制块内部，也可以放在控制块之后；而由模板表达式生成的值，则可能需要修改表达式本身。
+所有传递操作只修改 buffer，不会自动保存文件或执行 `chezmoi apply`。
 
-Vimoi 根据不同情况处理修改：
+### 处理歧义与动态内容
 
-- 写回位置明确时，直接应用修改。
-- 存在多个合法位置时，显示候选标签，由你选择。
-- 无法自动写回时，通过 quickfix 定位相关模板内容，供手动修改。
+实际文件中的修改并不总是唯一对应于模板中的某个位置。例如，在下面这段模板的输出末尾新增一行代码：
 
-批量操作同样支持这三种情况。你可以先合并能够处理的修改，再集中解决剩余差异，而不必在自动合并和完全手动编辑之间二选一。
+```gotmpl
+{{ if .enabled }}
+print("Enabled")
+{{ end }}
+```
 
-详细规则见 `:help vimoi-merge`。
+新增内容既可以放在 `if` 块内，也可以放在块外。两种修改都可能产生相同的当前输出，但在其他模板数据下具有不同的行为。
 
-### 与 chezmoi merge 集成
+Vimoi 不会擅自决定写回位置，而是显示候选标签，由你选择。
 
-也可以将 Vimoi 配置为 chezmoi 的 merge tool，在原有的终端工作流中使用模板感知 diff。
+对于无法直接写回的动态内容，例如模板表达式生成的值，Vimoi 会通过 [quickfix](doc/vimoi.cnx#L482) 定位相关模板，供手动修改。
+
+批量操作可以在一次合并中应用静态修改、处理歧义，并报告剩余问题。因此，即使部分修改无法自动写回，也不必放弃整个合并。
+
+详细规则见 [:help vimoi-merge](doc/vimoi.cnx#L482)。
+
+### 接入 chezmoi merge
+
+也可以直接将 Vimoi 用作 chezmoi 的 merge tool，无需改变已有的命令行工作流。
 
 在 `chezmoi.toml` 中添加：
 
@@ -125,25 +125,58 @@ args = [
 chezmoi merge ~/.bashrc
 ```
 
-完成合并后，保存需要保留的 buffer 并退出 Neovim。
+完成合并后，保存需要保留的文件并退出 Neovim。
 
-确保 Vimoi 在 Neovim 启动时完成 setup。如果 chezmoi 配置文件本身也是模板，请参考 `:help vimoi-chezmoi-merge` 中的转义版本。
+确保 Vimoi 在 Neovim 启动时完成 setup。如果 chezmoi 配置文件本身也是模板，请参考 [:help vimoi-chezmoi-merge](doc/vimoi.cnx#L533) 中的转义版本。
+
+## 编辑模板
+
+### 语言支持
+
+模板中的 Lua、Shell、Python 等代码仍然可以使用相应的语言工具，不必因为文件类型变成 gotmpl 而失去原有的编辑体验。
+
+| 功能 | 支持 |
+| --- | --- |
+| [高亮](doc/vimoi.cnx#L565) | 同时显示模板语法和宿主语言语法 |
+| [补全](#补全) | 模板数据、函数、变量、路径、块 snippet，以及宿主 LSP 候选 |
+| [诊断](doc/vimoi.cnx#L222) | 将宿主 LSP 和 nvim-lint 的诊断映射回模板 |
+| [Hover](doc/vimoi.cnx#L900) | 按 `K` 查看宿主语言文档或模板标签的渲染结果 |
+
+Vimoi 复用已有的 Treesitter parser、LSP 服务器和 linter 配置，无需为模板单独配置语言服务器。补全可以通过 [blink.cmp](#补全) 接入，宿主语言工具基于当前模板的渲染结果工作。
+
+### 格式化
+
+[:VimoiFormat](doc/vimoi.cnx#L358) 默认整理模板标签的缩进和结构。
+
+[配置宿主语言 formatter](#推荐配置)后，还可以同时格式化模板中的代码。Vimoi 将格式化产生的修改映射回模板，而不是用格式化后的渲染结果覆盖模板源码。
+
+宿主格式化的写回支持三种模式：
+
+| 模式 | 行为 |
+| --- | --- |
+| `interactive` | 应用可写回的修改，必要时交互选择落点 |
+| `atomic` | 仅在全部修改均可无歧义写回时应用宿主格式化结果 |
+| `partial` | 只应用无歧义的静态修改 |
+
+推荐手动格式化时使用 `interactive`，保存时使用默认的 `atomic` 模式，避免自动格式化打断编辑。
+
+Vimoi 不绑定特定的格式化插件。通过一个[同步 formatter 函数](doc/vimoi.cnx#L923)，即可接入 Conform、LSP 或其他格式化工具。
+
+配置方式见[推荐配置](#推荐配置)。
 
 ## 预览与导航
 
-使用 `:VimoiPreview` 实时查看模板的渲染结果，包括尚未保存的修改。模板与预览窗口同步滚动，无需反复保存文件或执行 `chezmoi apply`。
+使用 [:VimoiPreview](doc/vimoi.cnx#L319) 查看模板的实时输出。预览包含尚未保存的修改，并与模板窗口同步滚动，无需反复保存文件或执行 `chezmoi apply`。
 
-在模板中，可以使用 `gf` / `gF` 跟随共享模板、include 和路径引用。`gF` 也支持行号位置。
+在模板中，[gf](doc/vimoi.cnx#L611) 和 [gF](doc/vimoi.cnx#L611) 可以跟随共享模板、include 和路径引用。如果使用 [vim-matchup](https://github.com/andymass/vim-matchup)，还可以通过 [%](doc/vimoi.cnx#L611) 在模板控制块之间跳转。
 
-如果使用 [vim-matchup](https://github.com/andymass/vim-matchup)，还可以通过 `%` 在模板控制块之间跳转，配置见 `:help vimoi-navigation`。
+保存[共享模板或 chezmoi 配置](doc/vimoi.cnx#L845)后，相关 diff 和 preview 会自动刷新。例如，在合并过程中遇到由 `includeTemplate` 生成的动态内容，可以保留当前 diff 窗口，在额外分屏中跳转到共享模板进行修改，保存后原 diff 会自动更新。
 
-保存共享模板或 chezmoi 配置后，相关预览和 diff 会自动刷新。[主演示](https://github.com/dirichy/vimoi.nvim/releases/download/demos/workflow.mp4)的最后一步正是通过修改共享模板来消除剩余差异。
-
-需要手动刷新数据和依赖时，执行 `:VimoiRefresh`；需要中断耗时的 chezmoi 任务时，执行 `:VimoiCancel`。
+需要重新加载模板数据和依赖时，使用 [:VimoiRefresh](doc/vimoi.cnx#L346)；需要中断耗时的 chezmoi 任务时，使用 [:VimoiCancel](doc/vimoi.cnx#L352)。
 
 ## 推荐配置
 
-下面是一份适合日常使用的配置示例，包含常用按键以及可选的 [Conform](https://github.com/stevearc/conform.nvim) 格式化集成。
+以下示例包含常用按键和 [Conform](https://github.com/stevearc/conform.nvim) 格式化集成。可以根据自己的编辑习惯调整。
 
 ```lua
 {
@@ -163,37 +196,43 @@ chezmoi merge ~/.bashrc
     format = {
       formatter = function(bufnr)
         local err
-        require("conform").format({ bufnr = bufnr, async = false }, function(message)
+        require("conform").format({
+          bufnr = bufnr,
+          async = false,
+        }, function(message)
           err = message
         end)
         return err == nil, err
       end,
-      format_on_save = true,
+      -- format_on_save = true,
     },
     -- diagnostics = { host = false },
     -- chezmoi_source_dir = "~/dotfiles",
     -- chezmoi_config_path = "~/.config/chezmoi/chezmoi.yaml",
   },
-  config = function(_, opts)
-    require("vimoi").setup(opts)
-  end,
 }
 ```
 
 在 setup 前设置 `vim.g.mapleader`。
 
-模板和普通文件复用同一个 formatter，也可以在函数中调用同步 LSP 格式化或其他工具。`keymaps.format` 以 `interactive` 模式格式化当前 buffer，`format.format_on_save` 在保存前使用 `atomic` 模式；两项默认关闭。未配置 formatter 时只整理模板标签。
+模板和普通文件可以共用同一个 formatter 和格式化按键。对于模板，Vimoi 负责渲染及写回；对于普通文件，则直接调用 formatter。
 
-这份配置接管原有格式化入口，请关闭已有的格式化映射和保存 hook（包括 Conform 的 `format_on_save`），避免重复执行。
+如果希望在保存时自动格式化，启用 [format_on_save](doc/vimoi.cnx#L923) 即可。手动格式化使用 `interactive` 模式，保存时使用 `atomic` 模式。
 
-### blink.cmp
+启用这些格式化入口时，请相应调整已有的格式化按键和保存 hook，避免重复执行。
+
+### 补全
 
 将 Vimoi source 添加到已有的 [blink.cmp](https://github.com/Saghen/blink.cmp) 配置：
 
 ```lua
 require("blink.cmp").setup({
   completion = {
-    accept = { auto_brackets = { blocked_filetypes = { "gotmpl" } } },
+    accept = {
+      auto_brackets = {
+        blocked_filetypes = { "gotmpl" },
+      },
+    },
   },
   sources = {
     default = { "lsp", "path", "snippets", "buffer", "vimoi" },
@@ -204,57 +243,55 @@ require("blink.cmp").setup({
 })
 ```
 
-禁用 gotmpl 中的自动括号，避免为模板函数补全普通函数调用的括号。宿主语言候选来自已经启用的 LSP 服务器。
+禁用 gotmpl 中的自动括号，避免为模板函数添加普通函数调用的括号。
 
-格式化函数自行选择工具、client 和超时；返回 `false, err` 或抛错会取消写回。Conform、blink.cmp、LSP 和 nvim-lint 集成均为可选功能。
-
-更多配置及其他集成方式见 `:help vimoi-setup` 和 `:help vimoi-completion`。
+Conform、blink.cmp、LSP 和 nvim-lint 均为可选集成。完整配置及其他接入方式见 [:help vimoi-setup](doc/vimoi.cnx#L44)。
 
 ## 命令与按键
 
-Lua API 均位于 `require("vimoi.api")`。
-
-| 命令 | Lua API | 用途 |
-| --- | --- | --- |
-| `:VimoiFiles` | `files()` | 选择 source 文件 |
-| `:VimoiToggle` | `toggle()` | 切换 source / target |
-| `:VimoiDiff` | `diff()` | 打开模板感知 diff |
-| `:VimoiDiffGetAll` | `get_all()` | 批量取回修改 |
-| `:VimoiDiffPutAll` | `put_all()` | 批量送出修改 |
-| `:VimoiPreview` | `preview()` | 实时预览 |
-| `:VimoiFormat` | `format()` | 格式化当前 buffer |
-| `:VimoiRefresh` | `refresh()` | 刷新数据与依赖 |
-| `:VimoiCancel` | `cancel_command()` | 取消运行中的任务 |
-
-Vimoi 默认不设置全局按键，只在相关 buffer 或窗口中提供以下局部映射：
-
-| 范围 | 按键 |
+| 命令 | 用途 |
 | --- | --- |
-| 模板 source | `K` |
-| 模板及 symlink source | `gf` / `gF` |
-| 模板 diff | `do` / `dp`、`dO` / `dP`、同步折叠键 |
+| [:VimoiFiles](doc/vimoi.cnx#L305) | 选择受管理的文件 |
+| [:VimoiToggle](doc/vimoi.cnx#L313) | 切换 source / target |
+| [:VimoiDiff](doc/vimoi.cnx#L324) | 打开模板感知 diff |
+| [:VimoiDiffGetAll](doc/vimoi.cnx#L391) | 批量取回修改 |
+| [:VimoiDiffPutAll](doc/vimoi.cnx#L387) | 批量送出修改 |
+| [:VimoiPreview](doc/vimoi.cnx#L319) | 实时预览 |
+| [:VimoiFormat](doc/vimoi.cnx#L358) | 格式化当前 buffer |
+| [:VimoiRefresh](doc/vimoi.cnx#L346) | 刷新数据与依赖 |
+| [:VimoiCancel](doc/vimoi.cnx#L352) | 取消运行中的任务 |
 
-已有的 `K` 映射和自定义 `keywordprg` 会保留。通过 `opts.keymaps` 可以修改或禁用单项映射，例如 `hover = false`。
+Vimoi 默认不设置全局按键。以下映射仅在相应的 buffer 或窗口中生效：
 
-完整列表见 `:help vimoi-commands` 和 `:help vimoi-setup`。
+| 范围 | 默认映射 |
+| --- | --- |
+| 模板 source | [K](doc/vimoi.cnx#L900) |
+| 模板及 symlink source | [gf](doc/vimoi.cnx#L611)、[gF](doc/vimoi.cnx#L611) |
+| 模板 diff | [do](doc/vimoi.cnx#L894)、[dp](doc/vimoi.cnx#L888)、[dO](doc/vimoi.cnx#L989)、[dP](doc/vimoi.cnx#L987) 及[同步折叠键](doc/vimoi.cnx#L1005) |
+
+已有的 [K](doc/vimoi.cnx#L900) 映射和自定义 `keywordprg` 会保留。可以通过 [opts.keymaps](doc/vimoi.cnx#L44) 修改映射，或将对应选项设为 `false` 以禁用。
+
+完整命令、映射及 Lua API 见 [:help vimoi-commands](doc/vimoi.cnx#L303) 和 [:help vimoi-api](doc/vimoi.cnx#L727)。
 
 ## 限制
 
 | 范围 | 限制 |
 | --- | --- |
 | 模板写回 | 动态值、重复输出及 `define` 正文可能需要手动修改。 |
-| Diff 操作 | 请使用 Vimoi 的映射或命令。原生 `:diffget` / `:diffput` 不具备模板感知能力；批量操作需要已有 diff。 |
-| 宿主语言工具 | 基于当前渲染结果工作。补全限于静态片段，imports 等额外修改及跨片段编辑会被过滤；nvim-lint 需要支持 stdin。 |
+| Diff | 原生 `:diffget` / `:diffput` 不具备模板感知能力，请使用 Vimoi 的映射或命令。 |
+| 宿主语言工具 | 仅分析当前渲染结果；宿主补全限于静态片段，跨片段编辑及 imports 等额外修改会被过滤。nvim-lint 需要支持 stdin。 |
 | Treesitter | 缺少 parser 时，基础预览、diff 和写回使用实验性回退；模板格式化和块匹配需要 gotmpl parser。 |
-| 文件支持 | 仅支持 UTF-8 文本和标准模板分隔符，暂不支持透明编辑 chezmoi 加密 source。 |
+| 文件 | 仅支持 UTF-8 文本和标准模板分隔符，暂不支持透明编辑加密 source。 |
 
-详细能力边界见 `:help vimoi-limitations`。遇到问题时，可以先运行 `:checkhealth vimoi`。
+更多细节见 [:help vimoi-limitations](doc/vimoi.cnx#L1027)。
 
-## 文档
+遇到问题时，可以运行 [:checkhealth vimoi](doc/vimoi.cnx#L1075) 检查环境。
 
-- [完整帮助](doc/vimoi.cnx) · `:help vimoi-api`
-- [演示与构建](docs/demos/README.md) · [演示剧本](docs/demos/storyboard.md)
-- [与其他插件的对比](docs/plugin-comparison.md)
+## 更多文档
+
+- [中文帮助](doc/vimoi.cnx)
+- [与其他 chezmoi 插件的对比](docs/plugin-comparison.md)
+- [演示与构建](docs/demos/README.md)
 - [开发文档](docs/module-responsibilities.md)
 - [路线图](FEATURES.md)
 
