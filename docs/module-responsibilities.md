@@ -1,5 +1,13 @@
 # 模块职责整理与实测
 
+## 当前 diff 批量操作与 hover 按键
+
+全局入口默认不映射，模板 source 的 K 采用原生 LSP 相同的判断：保留已有按键和
+自定义 keywordprg，可用 keymaps.hover 关闭或换键。output/target 沿用原生 LSP 默认值。
+批量操作统一为当前 diff 的 api.put_all/get_all，方向与单 hunk put/get 一致；不接收路径，
+不打开 diff 或提升 preview。普通文件沿用原生 :%diffput/:%diffget，模板复用既有静态合并核心。
+旧 ReAdd 命令、API、setup.readd 和 keymaps.readd 已移除；下方历史整理记录中的名称保持原样。
+
 ## 当前结构：render 配置与模块命名
 
 `diff.validate` 和中间版本的 `session.validate` 已统一为 `render.validate`，因为构造校验
@@ -361,12 +369,12 @@ hover 在 tag 内通过 source_map.first_tag_output 查询相邻字面量哨兵�
 
 ## 编辑问题导航
 
-`editor/quickfix.lua` 将 re-add / host format 的映射拒绝项投射为源码 quickfix 条目，
+`editor/quickfix.lua` 将 diff / host format 的映射拒绝项投射为源码 quickfix 条目，
 按实际 source edits 修正部分写回后的位置，去重后打开并聚焦列表。仅在成功时清理
 当前属于同一 source/operation 的列表；保留其他列表和历史。merge 与 format 的交互
 wrapper 报告未写回项，render 不管理 UI。
 
-`merge/apply.lua` 是 re-add、单 hunk put/get 与 host format 共用的唯一合并入口：
+`merge/apply.lua` 是批量与单 hunk put/get、host format 共用的唯一合并入口：
 规划、按 atomic/interactive/partial 处理 choice、转义并重建 map，校验通过后分段写回 source。
 交互选择由 `merge/choice.lua` 定位 source 候选及 target hunk、用原生 zv 展开折叠；
 独立浮窗复用 source buffer，用 inline extmark 显示落点标签；固定顶部区域用临时

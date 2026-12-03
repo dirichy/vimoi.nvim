@@ -282,6 +282,12 @@ local function configure_window_keymaps(view)
       in_source and "Put rendered hunk into chezmoi target" or "Put chezmoi target hunk into source template"
     )
   end
+  if keymaps.diff_get_all and keymaps.diff_get_all ~= "" then
+    set_session_keymap(view, buf, keymaps.diff_get_all, api.get_all, "Get all hunks into current diff window")
+  end
+  if keymaps.diff_put_all and keymaps.diff_put_all ~= "" then
+    set_session_keymap(view, buf, keymaps.diff_put_all, api.put_all, "Put all hunks into other diff window")
+  end
 end
 
 ---@param view VimoiTemplateView

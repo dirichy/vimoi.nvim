@@ -15,8 +15,8 @@ Sleep 1200ms
 Type "zR"
 Source docs/demos/common/scroll.tape
 
-# Re-add the static change; the dynamic name remains for manual source editing.
-Type ":VimoiReAdd"
+# Get all static changes; the dynamic name remains for manual source editing.
+Type ":VimoiDiffGetAll"
 Enter
 Sleep 1800ms
 # Jump from the unresolved edit in quickfix back to its source expression.

@@ -1,7 +1,11 @@
 # 功能实录
 
 README 使用 GIF 直接展示，MP4 保留原始清晰度。录制使用独立 chezmoi source、target、配置和状态数据库，
-不读取个人 dotfiles，不模拟补全或注入诊断。样式统一定义在 [common/settings.tape](common/settings.tape)。
+不读取个人 dotfiles，不模拟补全或注入诊断。录制配置显式设置 `<leader>cx` 和
+`<leader>cr`，它们不是插件默认快捷键。样式统一定义在 [common/settings.tape](common/settings.tape)。
+
+录制配置沿用模板 source 的默认 K。批量写回脚本改用 :VimoiDiffGetAll；
+readd.tape 及对应媒体文件名暂保留，作为静态写回场景标识，不再代表公开命令。
 
 ## 场景
 
@@ -16,8 +20,8 @@ README 使用 GIF 直接展示，MP4 保留原始清晰度。录制使用独立 
 | [diagnostics.tape](diagnostics.tape) | 模板错误与真实 LuaLS 宿主诊断、K hover 文档、blink 函数补全 |
 | [dependencies.tape](dependencies.tape) | 保存共享模板和配置数据后刷新已有预览，以及手动刷新 |
 | [navigation.tape](navigation.tape) | source/target 切换保留未保存修改，gf 共享模板/include、gF 行号、真实 vim-matchup 的 % |
-| [plain.tape](plain.tape) | 普通 source 的目标类型识别、原生 do、未保存 target 的 ReAdd 与撤销 |
-| [buffers.tape](buffers.tape) | 两个未命名 scratch buffer 的 API、上下分屏、hunk 写回、撤销及 ReAdd |
+| [plain.tape](plain.tape) | 普通 source 的目标类型识别、原生 do、未保存 target 的 GetAll 与撤销 |
+| [buffers.tape](buffers.tape) | 两个未命名 scratch buffer 的 API、上下分屏、hunk 写回、撤销及 GetAll |
 | [cancel.tape](cancel.tape) | 取消真实 sleep 子进程，保留 buffer，继续编辑后成功预览 |
 | [injection.tape](injection.tape) | injection 模式下切换执行分支，直接解析宿主片段 |
 | [disabled.tape](disabled.tape) | 关闭宿主颜色后保留模板 action 高亮 |

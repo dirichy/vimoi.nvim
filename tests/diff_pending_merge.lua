@@ -89,7 +89,7 @@ end
 do
   local session, request = open()
   local before = synchronous_renders
-  api.readd()
+  api.get_all()
   local waiting_win = vim.api.nvim_get_current_win()
   assert(waiting() and synchronous_renders == before)
   deliver(request)
@@ -103,7 +103,7 @@ end
 for _, change in ipairs({ "q", "escape", "interrupt", "close", "leave", "tab", "replace" }) do
   local session, request = open()
   local before = synchronous_renders
-  api.readd()
+  api.get_all()
   local waiting_win = vim.api.nvim_get_current_win()
   if change == "q" or change == "escape" or change == "interrupt" then
     local key = change == "q" and "q"
@@ -132,7 +132,7 @@ end
 -- Source/target edits and context invalidation cancel the pending command.
 for _, change in ipairs({ "source", "target", "context" }) do
   local session, request = open()
-  api.readd()
+  api.get_all()
   local before = synchronous_renders
   if change == "source" then
     util.set_buffer_text(session.source_buf, "first=manual\nkeep\nlast=old\n")
@@ -163,7 +163,7 @@ end
 -- Closing/reopening or replacing either buffer cannot transfer a queued merge.
 for _, change in ipairs({ "close", "reopen", "replace", "failure" }) do
   local session, request = open()
-  api.readd()
+  api.get_all()
   local waiting_win = vim.api.nvim_get_current_win()
   local before = synchronous_renders
   if change == "close" then

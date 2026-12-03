@@ -97,7 +97,6 @@ The available options and their defaults are: >lua
         debounce = 500,
       },
       format = { gotmpl = true, host = false, mode = "atomic" },
-      readd = { mode = "interactive" },
       completion = {
         enabled = true,
         host = true,
@@ -112,17 +111,19 @@ The available options and their defaults are: >lua
         template_bg = "NormalFloat",
       },
       keymaps = {
-        diff = "<leader>cd",
-        preview = "<leader>cp",
-        toggle = "<leader>ct",
-        files = "<leader>cf",
-        invalidate_cache = "<leader>cr",
-        readd = "<leader>ca",
-        cancel_command = "<leader>cx",
+        diff = false,
+        preview = false,
+        toggle = false,
+        files = false,
+        invalidate_cache = false,
+        cancel_command = false,
+        hover = "K",
         goto_file = "gf",
         goto_file_line = "gF",
         diff_get = "do",
         diff_put = "dp",
+        diff_get_all = "dO",
+        diff_put_all = "dP",
         fold_open = "zo",
         fold_close = "zc",
         fold_toggle = "za",
@@ -265,7 +266,7 @@ Use :VimoiCancel even before a float appears. Calls that need the result suspend
 Neovim continues processing input. Press q, Esc, Ctrl-C or close the float to
 cancel; leaving a focused float also cancels. Cancellation terminates the process
 (and its process group on Unix) and prevents pending writes. Quick path/config
-identity queries still run directly. Put/get/re-add share this UI when waiting
+identity queries still run directly. Put/get/static write-back share this UI when waiting
 for a render. Cancelling an initial diff render ends that view, keeping both
 buffers. A canceled preview shows an error and can recover after editing.
 
@@ -346,25 +347,31 @@ Enable or disable checking in the initial setup configuration. Customize
 presentation with vim.diagnostic.config, using vim.api.nvim_get_namespaces()["vimoi-diagnostics"]
 when a namespace-specific setting is desired.
 
-Default normal-mode entry mappings:
-    <leader>cd    Open diff                      global
-    <leader>cp    Open template preview          global
-    <leader>cf    Pick a managed source file     global
-    <leader>ct    Toggle source/target           global
-    <leader>cr    Clear caches and rescan watches  global
-    <leader>ca    Re-add target changes to template  global
-    <leader>cx    Select and cancel a slow command     global
-
-Set `vim.g.mapleader` before setup. Set any keymap value to another string to
-change its left-hand side, or to `false`/an empty string to disable that entry.
-Set `keymaps = false` to disable all mappings. Omitted entries use defaults: >lua
+Global entry mappings are disabled by default. Commands and Lua APIs are always
+available. To opt into leader mappings, set vim.g.mapleader before setup and
+choose the entries you need, for example: >lua
     require("vimoi").setup({
-      keymaps = { diff = "<leader>hd", readd = false },
+      keymaps = {
+        diff = "<leader>cd",
+        preview = "<leader>cp",
+        toggle = "<leader>ct",
+        files = "<leader>cf",
+        invalidate_cache = "<leader>cr",
+        cancel_command = "<leader>cx",
+      },
     })
 <
+Any keymap value may be a custom string, or false/an empty string to disable it.
+keymaps = false disables all mappings, including navigation and view mappings.
+Omitted entries use defaults: no global entry mappings, but buffer navigation
+and view mappings remain enabled. Set goto_file = false and goto_file_line = false
+inside keymaps to disable gf/gF individually.
+
+`K` defaults to template source only, preserving user mappings and custom
+keywordprg. Set keymaps.hover = false to disable it.
 `gf`/`gF` are buffer-local to templates and symlink sources. Hunk transfer and
 folds are enabled while a diff window is focused; leaving it restores previous
-buffer mappings, so another window of that buffer keeps its normal keys. Read-only preview has no hunk-transfer mappings; re-add switches to a real diff.
+buffer mappings, so another window of that buffer keeps its normal keys. Read-only preview has no hunk-transfer mappings and cannot transfer all hunks.
 `require("vimoi").setup()` is the configuration entry, also used by lazy.nvim's
 default main module. Interactive operations live in `vimoi.api`.
 
@@ -381,7 +388,7 @@ COMMANDS                                                       *vimoi-commands*
 :VimoiFiles
     Query managed files and symlinks asynchronously and choose one via
     vim.ui.select. Open its source with native edit protections; use VimoiToggle
-    to switch to the target. Default mapping: <leader>cf.
+    to switch to the target. No default mapping.
     The list is queried fresh each time, respects chezmoi ignore rules, and omits
     directories. Labels follow files.path (target-relative by default).
     Dismissing the picker opens nothing. Use VimoiCancel to cancel a slow query; no default timeout.
@@ -393,7 +400,7 @@ COMMANDS                                                       *vimoi-commands*
     Open the counterpart of the current buffer, or of an explicit source/target
     path, without diff. Preview output switches back to its source; a source
     switches to its real target. Source-only files report no counterpart.
-    Default mapping: <leader>ct. No rendering, apply, or automatic save;
+    No default mapping. No rendering, apply, or automatic save;
     native modified-buffer protections still apply.
 
                                                             *:VimoiPreview*
@@ -432,7 +439,7 @@ COMMANDS                                                       *vimoi-commands*
 :VimoiCancel
     Cancel the only running command immediately, or pick one with vim.ui.select
     when several are running. Dismissing the picker cancels nothing.
-    Default mapping: <leader>cx. Lua: `require("vimoi.api").cancel_command()`.
+    No default mapping. Lua: `require("vimoi.api").cancel_command()`.
     Do nothing when no command is running.
 
                                                           *:VimoiFormat*
@@ -470,25 +477,22 @@ Conform remains responsible for host formatter selection. The old template-only
 adapter was removed: delete formatters.vimoi and the gotmpl = { "vimoi" } entry
 from Conform configuration. See |vimoi.api.format()| and the README keymap example.
 
-                                                          *:VimoiReAdd*
-:VimoiReAdd [path]
-    Re-add target changes to source. Accept a source
-    or target path; omit it to use the current buffer. Reuse an existing diff
-    session, or open one and wait for its initial render before continuing.
-    Preview switches to a real target diff. Dynamic/repeated edits stay manual;
-    ambiguous placements prompt for a choice after locating target and opening
-    its folds. A centered floating panel reuses
-    source, with a fixed header showing instructions and highlighted pending text
-    (up to four lines, 80 characters each; "..." marks omitted content). Bright
-    inline labels mark placements: press a label, or Esc/Ctrl-C to skip. Native
-    getchar waits for input; the panel and labels are cleared before revalidating
-    and writing.
-    Only the source buffer changes;
-    it is not saved automatically. For an ordinary text file, copy all current
-    target buffer contents into source instead, replacing any old unsaved source
-    edits. File attributes do not change. Undo restores the previous source text.
-    Existing native diffs are reused. A target must exist or already be loaded.
-    Encrypted files, symlink sources and scripts are not supported as plain text.
+                                                     *:VimoiDiffPutAll*
+:VimoiDiffPutAll
+    Put all differences from the current diff window into its peer.
+    Default template-diff mapping: dP (keymaps.diff_put_all).
+                                                     *:VimoiDiffGetAll*
+:VimoiDiffGetAll
+    Get all differences from the peer into the current diff window.
+    Default template-diff mapping: dO (keymaps.diff_get_all).
+
+    Both require an existing diff and accept no path arguments. Direction follows
+    do/dp: source put or target get copies rendered output to target; source get
+    or target put writes identifiable static changes back to the template.
+    Native plain-file diffs use :%diffput / :%diffget and require two diff buffers.
+    Neither command opens a diff or promotes a preview. No automatic save or apply.
+    Ambiguous static placements use labeled choices; dynamic/repeated changes
+    remain manual. See |vimoi-merge| and |vimoi.api.get_all()| for merge modes.
 
 ==============================================================================
 TEMPLATE DIFF                                          *vimoi-template-diff*
@@ -536,7 +540,7 @@ including repeated/inactive text and trim changes, reuse the rendered structure.
 A new uncached action sequence invokes `chezmoi execute-template` asynchronously.
 Stale render results are discarded.
 
-Puts and template re-adds apply local source edits rather than replacing
+Puts and template static write-backs apply local source edits rather than replacing
 the entire buffer. Multiple edits in one operation share one undo/redo step.
 Puts no longer close all folds; Neovim updates fold ranges and open states
 natively. The final newline remains controlled by the buffer's `endofline`
@@ -564,7 +568,7 @@ TEMPLATE PREVIEW                                            *vimoi-preview*
 Use `:VimoiPreview` while editing a template, or pass an explicit source path.
 The source remains editable on the left; a temporary read-only buffer on the
 right displays its rendered output with the host filetype. Unnamed buffers and
-template fragments without a managed target are supported. No save, re-add, or
+template fragments without a managed target are supported. No save, static write-back, or
 apply is performed. Init templates use `execute-template --init`, as in diff.
 
 Preview shares diff's asynchronous rendering and source-map-aware cursor/viewport
@@ -620,10 +624,13 @@ rendered output, including dynamic values and loop expansion, into target;
 source template text is never copied literally. Other target hunks remain
 untouched. Writes are local, support undo/redo, and never save either file.
 `keymaps.diff_get` and `keymaps.diff_put` configure do and dp on both sides.
+`dO` / `dP` get/put all hunks; configure them with keymaps.diff_get_all and
+keymaps.diff_put_all. They follow the same focused-window scope and restoration
+as do/dp; previews do not install them. Native plain-file diffs use the commands.
 These semantics require the mappings or plugin commands. Native :diffget,
 :diffput, and normal! bypass them and still copy raw template source.
 
-Whenever put, get, or template re-add needs rendering (initial render or stale source map), it opens a focused waiting window and
+Whenever put, get, or template static write-back needs rendering (initial render or stale source map), it opens a focused waiting window and
 continues asynchronously. Press q, <Esc>, or <C-c>, close the window, or leave it to cancel the merge. Put/get retain
 the line where they were requested. Changes to either buffer or the render context
 while waiting or choosing a placement also cancel the request. Closing or
@@ -632,7 +639,7 @@ the editor event loop; cancellation leaves both buffers untouched by the merge.
 
 For plain files, `do` and `dp` retain their standard Neovim meanings.
 
-`:VimoiReAdd` applies all independent static hunks in one transaction
+:VimoiDiffGetAll in source or :VimoiDiffPutAll in target applies accepted static hunks in one transaction
 and prompts for ambiguous control-boundary insertions. Sentinel markers in
 every gap between template actions record whether that gap executed and where
 it appeared in the output, even for an empty branch. Candidate placements are
@@ -842,14 +849,14 @@ Requires current output and an attached host server. completion.host defaults to
 true; set it to false to disable host candidates separately. The source cursor
 selects a literal fragment; its first execution supplies output coordinates.
 Repeated fragments edit their shared source. Only main edits within that fragment
-are accepted; literal {{ uses re-add escaping. Multi-line text and ordinary
+are accepted; literal {{ uses static write-back escaping. Multi-line text and ordinary
 placeholder snippets are supported. Snippet parsing and template escaping only run
 for the accepted item, not the entire candidate list. Snippets requiring template
 escaping, variables or choices are rejected on acceptance. Additional edits and commands are filtered;
 resolve only adds documentation/detail and cancels acceptance if it introduces
 edits or commands. Cursor, source/output or context changes reject old candidates.
 Host responses require fresh requests on further typing. Blink owns text insertion,
-undo and snippet expansion; host completion does not use format/re-add's whole-file
+undo and snippet expansion; host completion does not use format/static write-back's whole-file
 diff. Only blink is integrated; no omnifunc interface is installed.
 
 Completion loads and caches data asynchronously on demand until invalidation.
@@ -943,7 +950,7 @@ output and byte mappings from cached skeletons without another execution.
 Ex commands are registered once during setup by the API module; loading it alone
 does not register commands or load the diff and path-navigation implementations.
 
-render.edit_output owns the output editing callback, re-add planning and commit.
+render.edit_output owns the output editing callback, static write-back planning and commit.
 The callback must finish edits before returning, but synchronous formatters may
 wait internally. While it runs, session.editing makes mappings unavailable and
 pauses output refreshes. Re-entrancy is rejected. Source/context changes cancel
@@ -1007,7 +1014,7 @@ hunks. It uses the trace's complete control-tag ranges, including multiline tags
 `merge_plan.apply_source_edits()` constructs escaped source edits without UI
 or subprocesses. `source_map.rebuild_after_edits()` infers a complete trace,
 including newly generated constant brace actions. `merge` owns placement
-selection, snapshot checks, and explicit source writes for put/template re-add.
+selection, snapshot checks, and explicit source writes for put/template static write-back.
 Diff hunks retain the full line projection for merge planning. Native diff
 display and source-side selection project only the changed byte range after
 removing the common prefix/suffix, so an unchanged newline after a trimmed
@@ -1036,11 +1043,11 @@ One subscription receives completed session results and handles all view refresh
 `view.is_valid()` checks registry ownership and buffer/window bindings; changing
 a buffer name does not retire its view. Deferred writes capture paths, texts and
 rendering context separately and cancel if any of those change.
-`vimoi.merge` owns put/get/re-add, path resolution and ordinary-file writeback.
+`vimoi.merge` owns single/all-hunk put/get; ordinary-file all-hunk transfers use native diff commands.
 Template merge planning remains lazy; opening diff/preview and ordinary-file
-re-add do not load it.
+static write-back do not load it.
 `cli.counterpart_path()` owns the bidirectional path cache used directly by
-toggle. `cli.resolve_paths()` orders the same paths as source/target for diff and re-add.
+toggle. `cli.resolve_paths()` orders the same paths as source/target for diff.
 `merge/plan.lua` locates byte edits and escapes literal braces.
 `editor/diagnostic.lua` owns template and host diagnostics, including host-provider cleanup.
 `core/source.lua` owns shared source filename rules and path semantics; CLI,
@@ -1102,7 +1109,7 @@ require("vimoi.api").diff_buffers({source_buf}, {target_buf}, {opts})
     even when render.validate is true. Buffer names are preserved.
     Optional `filetype` sets the source host language and target filetype.
     Otherwise use the target's current filetype, falling back to detection from
-    its name and contents. Supports template hunk operations and ReAdd, with
+    its name and contents. Supports template hunk operations and all-hunk transfer, with
     unsaved buffer edits and the usual view lifecycle. Always returns nil;
     rendering completes asynchronously. No automatic save or apply.
 
@@ -1140,7 +1147,9 @@ require("vimoi.api").hover({opts})
     changes discard pending responses. Multiple clients' documentation is combined.
     opts accepts native hover float options, including border and silent. The float
     belongs to source; no output ranges are applied as source highlights. Does not
-    edit text or install a default mapping. Returns nil. See README for a K mapping.
+    edit text. Returns nil. Template source defaults to K; existing user mappings
+    and custom keywordprg are preserved. Set keymaps.hover = false to disable it,
+    or choose another key. See README for a custom K mapping.
 
                                          *vimoi.api.format()*
 require("vimoi.api").format({opts})
@@ -1165,7 +1174,7 @@ require("vimoi.api").format({opts})
     open preview first. Conform reuses the host filetype configuration, including
     its LSP policy. LSP uses one attached client. Only synchronous whole-document
     formatting is supported; arbitrary callbacks and range options are rejected.
-    mode uses the same shared merge engine as re-add and put/get. atomic requires
+    mode uses the same shared merge engine as static write-back and put/get. atomic requires
     the whole host result to map to static source; any rejected edit or unresolved
     choice cancels with one count/reason notification, without a picker or quickfix.
     interactive asks about choices,
@@ -1189,31 +1198,28 @@ require("vimoi.api").format({opts})
     to avoid unregistering an autocmd after a successful edit. See the README's
     Host formatting example. Replace old hooks rather than registering duplicates.
 
-                                         *vimoi.api.readd()*
-require("vimoi.api").readd({path}, {opts})
-    Re-add target changes to source, opening a diff when needed. `{path}`
-    is an optional source or target path, defaulting to the current buffer.
-    Reuse an existing diff session or promote a preview to a real target diff.
-    Dynamic edits stay manual; ambiguous placements prompt for a choice. Returns a table with
-    `merged`, `skipped`, and `reasons` on immediate completion, or nil on failure
-    or while rendering/selection is pending. merged/skipped count original hunks
-    with applied/skipped edits; partially merged hunks can count in both. reasons
-    is an array of skipped edits, each with an optional reason string; multiple
-    entries may belong to one hunk. Other internal fields are not public API.
+                                         *vimoi.api.put_all()*
+require("vimoi.api").put_all({opts})
+                                         *vimoi.api.get_all()*
+require("vimoi.api").get_all({opts})
+    Transfer all differences in the current diff, following put_hunk/get_hunk
+    direction. No path argument, implicit diff opening, or preview promotion.
+    Native plain-file diffs require exactly two visible diff buffers in the tab.
+    opts.mode defaults to "interactive": ask placement choices, apply accepted
+    edits, then focus quickfix for unresolved edits. "atomic" cancels on any
+    rejected edit or unresolved choice, without a picker or quickfix. "partial"
+    applies only unambiguous edits and notifies, without a picker or quickfix.
+    These policies apply when writing target changes back into a template.
+    Copying rendered output into target and native plain-file transfers copy the
+    complete peer text. Current unsaved buffers take priority over disk.
 
-    opts.mode overrides setup.readd.mode, default "interactive": ask choices
-    after navigating to source/target context, apply accepted edits, then focus
-    quickfix for skipped items. "atomic" cancels on any rejected edit or unresolved
-    choice, without a picker or quickfix. "partial" applies only unambiguous edits
-    and notifies, without a picker or quickfix. Successful interactive retries
-    clear only their own current list; other tools' lists and history are preserved.
-    put_hunk/get_hunk also accept opts.mode with the same policies and default to
-    interactive. A single hunk may have several edits and partly succeed. Copying
-    rendered source into target is unaffected by these modes.
-    Ordinary text files copy the full target buffer into source and return the
-    same summary, with skipped = 0 and an empty reasons array. Loaded unsaved
-    buffers take priority over disk. The source buffer is not saved automatically;
-    file attributes do not change. See |:VimoiReAdd| for supported source types.
+    Return { merged, skipped, reasons } on immediate completion, or nil on failure
+    or while rendering/selection is pending. merged/skipped count hunks with
+    applied/skipped edits; a partially merged hunk can count in both. reasons is
+    an array of skipped edits, each with an optional reason string. A single hunk
+    can contain several edits. No differences returns zero counts.
+    Successful interactive retries clear only their own current quickfix list;
+    other tools' lists are preserved. Files are never saved automatically.
 
                                                *vimoi.api.fold()*
 require("vimoi.api").fold({command})
@@ -1320,7 +1326,7 @@ helpers, or write files. Without successful CLI setup, it reports that paths hav
 not been discovered. Config files are checked for existence/readability, not
 executed or validated; an absent default config is valid. After failed setup,
 inspect the original startup error too: health uses the last successful options
-or defaults. Saved target files are never automatically re-added; use explicit
+or defaults. Saved target files are never automatically static write-backed; use explicit
 commands. Complex dynamic output changes require manual source editing.
 
 `gotmpl parser is unavailable`

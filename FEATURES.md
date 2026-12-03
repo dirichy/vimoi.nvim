@@ -9,7 +9,7 @@
 双向 hunk 操作、补全与路径跳转。所有写回都由用户显式触发，只修改 buffer，不自动保存。
 
 保留 chezmoi 的 source 与 target 分离设计；不会实现保存后自动 re-add。已有手动
-`:VimoiReAdd [path]` 用于普通文件和模板感知的写回，不再规划自动同步开关、连续保存补跑或
+`:VimoiDiffPutAll` / `:VimoiDiffGetAll` 用于当前 diff 的双向批量传递，不再规划自动同步开关、连续保存补跑或
 专为自动同步服务的属性缓存。复杂动态输出不尝试反向还原模板，由用户手动编辑。
 
 ## 已完成
@@ -19,13 +19,13 @@
 | 模板语法与 source map | `render/source_map.lua` 收集完整 template tag 与静态槽位；记录未执行、一次执行及重复执行的位置和顺序，处理 trim 和空控制块 |
 | 两窗口、三份数据的模板 diff | 展示 Source Template 与 Modified Target；Rendered Base 在后台参与比较 |
 | 双向打开 diff | `:VimoiDiff` 支持从 source 或 target 打开，也支持显式文件对；普通文件使用原生双文件 diff |
-| 受管理文件选择 | `:VimoiFiles` / `api.files()`，默认 `<leader>cf`；异步查询 chezmoi managed，通过 `vim.ui.select` 打开 source，遵循 ignore，支持文件与 symlink source，不缓存列表 |
-| 独立 source/target 导航 | `:VimoiToggle [path]` / `api.toggle(path)` 切换到另一侧；默认 `<leader>ct`，复用双向路径缓存，不渲染、apply 或自动保存 |
+| 受管理文件选择 | `:VimoiFiles` / `api.files()`，无默认全局快捷键；异步查询 chezmoi managed，通过 `vim.ui.select` 打开 source，遵循 ignore，支持文件与 symlink source，不缓存列表 |
+| 独立 source/target 导航 | `:VimoiToggle [path]` / `api.toggle(path)` 切换到另一侧；无默认全局快捷键，复用双向路径缓存，不渲染、apply 或自动保存 |
 | 分屏方向 | `split = "vertical"`（默认）或 `"horizontal"`；diff/preview 共用，只影响新建分屏，已有窗口继续复用 |
 | 原生 diff 展示与导航 | 投影 hunks 后复用原生高亮、filler、`[c` / `]c` 和 `foldmethod=diff` |
 | 光标、滚动与折叠同步 | 通过 source map 映射两个窗口并同步逻辑行偏移；重复输出选第一次执行，不保证屏幕行精确对齐；session 期间协调 Snacks smooth scroll，关闭最后一个共享视图后恢复设置 |
 | 静态修改写回模板 | target 的 dp / `:VimoiDiffPut`，source 的 do / `:VimoiDiffGet`；支持行内多个槽位、增删改和字面 `{{` 转义 |
-| 批量 re-add | `:VimoiReAdd [path]` / `readd(path)`；普通文本文件复制 target buffer 到 source，模板仅写回可推算的静态修改；共享 atomic/interactive/partial 三种模式，交互模式未解决项聚焦 quickfix；接收任一侧路径，默认当前 buffer，需要时打开 diff，不自动保存 |
+| 批量 diff 传递 | `:VimoiDiffPutAll` / `:VimoiDiffGetAll`、`api.put_all()` / `api.get_all()`；默认模板 diff 按键 dP/dO，方向与当前窗口的 dp/do 一致，只用于已有 diff，不接收路径或切换预览；写回模板时保留表达式，支持 atomic/interactive/partial，普通文件沿用原生 diff；不保存 |
 | 渲染结果写入 target hunk | source 的 dp / `:VimoiDiffPut`，target 的 do / `:VimoiDiffGet`；复制渲染结果，支持动态输出和循环，不复制模板源码 |
 | 控制边界插入选择 | 对空控制块及相邻静态槽位枚举位置，通过 `vim.ui.select` 选择；不是通用动态模板反向合并 |
 | 局部写入 | 只写变化字节，多处修改可一次 undo/redo；不强制重新收起全部折叠 |
@@ -36,14 +36,14 @@
 | 宿主语言高亮 | 普通模板按真实 target 路径识别宿主语言，复用 CLI 路径缓存；默认渲染高亮、可选 gotmpl injection、模板背景色、脚本 shebang 与无 parser 时的 syntax 回退，特殊文件保留自身规则 |
 | 路径跳转 | 增强 gf / gF，支持 include、includeTemplate、template、glob、ignore/remove、symlink 等；多匹配使用 picker |
 | blink.cmp 补全 | 常用模板函数、data 字段、局部变量和 chezmoi 路径；action 外有 if/ifelse/range/with/define/block/comment snippet。可选 data 值说明，通过布尔值或完整字段路径函数控制展示并过滤嵌套值。静态区域接入宿主 LSP，主编辑限于光标所在片段，复用字面量转义，过滤额外编辑及 command；目前只集成 blink |
-| 宿主 hover 文档 | `api.hover` 将源码静态光标映射到 output，复用宿主 LSP；支持 UTF 编码、多 client 文档及过期响应过滤，tag 内预览对应渲染结果（空哨兵区分相邻 tag），跳过无输出/未执行区域，重复区域取首次执行 |
+| 宿主 hover 文档 | 模板 source 自动启用 `K`，保留已有映射及自定义 keywordprg；`api.hover` 将源码静态光标映射到 output，复用宿主 LSP；支持 UTF 编码、多 client 文档及过期响应过滤，tag 内预览对应渲染结果（空哨兵区分相邻 tag），跳过无输出/未执行区域，重复区域取首次执行 |
 | 模板格式化 | `VimoiFormat` / `api.format`；基于 gotmpl 语法树，调整行首单行标签缩进，包括赋值、输出、调用及控制标签；保留尾部文本，左 trim 标签采用外部缩进，其余采用内部缩进；支持嵌套与单步撤销，保留输出文本和 trim，不执行模板 |
 | 模板块匹配 | 为可选 vim-matchup 提供 Tree-sitter 查询，支持 trim、嵌套和 else 链；不自行覆盖 `%` |
 | 缓存失效与监听 | 配置、已发现的 data / include 模板目录及 ignore 路径监听；支持编辑器外变化、按 scope 失效和保存事件兜底。渲染上下文失效后自动刷新所有打开的视图，不写回真实文件 |
 | init 模板 | 识别 `.chezmoi.{toml,yaml,yml,json,jsonc}.tmpl`，映射 config 路径，使用 `execute-template --init` |
 | 可取消耗时命令 | `job.lua` 管理进程、进度与取消；后台通知位于右上，等待结果时使用异步进程与聚焦浮窗，无默认 10 秒超时 |
-| 全局取消选择 | `<leader>cx` / `:VimoiCancel`；一项直接取消，多项通过 picker 选择；Unix 下终止同一进程组的子进程 |
-| 用户入口与键位配置 | 已提供的用户命令都有 Lua API；默认键位可覆盖、单项禁用或全部关闭 |
+| 全局取消选择 | `:VimoiCancel` / `api.cancel_command()`；一项直接取消，多项通过 picker 选择；Unix 下终止同一进程组的子进程 |
+| 用户入口与键位配置 | 已提供的用户命令都有 Lua API；全局入口按需配置；路径跳转和 diff 操作默认自动映射，可覆盖、单项禁用或全部关闭 |
 | 配置与帮助文档 | 支持 executable/config 路径、监听、补全、高亮、diff 校验与键位；提供中英文 `:help vimoi.nvim` |
 | 模板 action 背景 | 默认取主题的 `NormalFloat` 背景；`highlight.template_bg` 支持高亮组名、固定颜色或深浅色配置，保留语法前景色 |
 | 模板 diagnostics | 默认启用，可配置关闭；静态修改立即复用哨兵骨架，结构或上下文变化使用 500ms debounce，语法/执行错误映射到原始 source；复用成功及失败结果 |
@@ -59,7 +59,7 @@
 | --- | --- | --- |
 | 静态文本全局对齐，结合 AST 推导运行时映射 | 将静态槽位替换为哨兵，记录执行位置、次数和顺序，再恢复静态文本 | include 内部的表达式不会因此获得细粒度反向映射；哨兵碰撞等限制见 README |
 | 逐个静态/动态/控制节点建模并维护置信度 | 使用 `template_tags`、`literal_parts`、渲染区域分类和写回候选 | 没有原规划完整的 exact/bounded/unknown 置信度模型，也未暴露完整的五类 hunk 分类接口 |
-| `:VimoiAutoMerge` 批量 merge | 改为 `:VimoiReAdd [path]`，突出「target 修改写回模板」的用途 | 单向操作；无法自动迁移的部分仍需手动编辑 |
+| `:VimoiAutoMerge` / `:VimoiReAdd` | 改为当前 diff 内双向 PutAll/GetAll | 不再提供独立路径写回入口；动态输出仍需手动编辑 |
 | 静态 put/re-add 后重新渲染并验证候选 | 根据原执行记录、trim 与静态字节编辑推算结果并重建 source map | 结构变化仍需正常渲染；推算不负责反解动态模板 |
 | 依靠额外渲染验证每个边界候选 | 根据槽位执行次数、顺序和 trim 规则推算位置，用户选择 | 用户仍需判断候选是否符合预期的模板语义 |
 | 用 virtual lines 显示被删除行等 diff 效果 | 提供投影 hunks，交给原生 diff 高亮、filler 和折叠 | 用户直接执行原生 :diffget/:diffput 会绕过模板感知映射 |
@@ -133,7 +133,7 @@ target 及取消时的行为，避免隐式保存或覆盖。其余候选及取�
 | 同类功能 | 当前方案 | 判断与保留的边界 |
 | --- | --- | --- |
 | 预览中用 extmark / virtual lines 标出差异：chezmoi-template | 只读实时 preview；需要比较和写回时使用 source map 投影后的原生 diff | 无需另做一套 diff 展示；原生 hunks、filler、折叠和映射后的 do/dp 更符合我们的交互目标，但两种 UI 并非完全相同 |
-| 直接调用 CLI re-add：Telescope / Snacks 扩展 | 手动 `VimoiReAdd` 支持普通文本文件；模板写回可映射的静态修改并保留结构 | 已覆盖模板编辑的核心需求；不需要再增加同名的 CLI 包装。动态输出仍需手动处理，不能宣称替代 CLI 的所有 re-add 行为 |
+| 直接调用 CLI re-add：Telescope / Snacks 扩展 | 当前 diff 的 PutAll/GetAll 支持普通文本传递；模板写回可映射的静态修改并保留结构 | 已覆盖模板编辑的核心需求；不需要再增加同名的 CLI 包装。动态输出仍需手动处理，不能宣称替代 CLI 的所有 re-add 行为 |
 | 保存时完整渲染诊断、预览慢时降级为保存刷新：chezmoi-template | 编辑时 debounce，骨架缓存、共享在途渲染、旧结果丢弃及用户主动取消；diagnostic 也检查 TS 语法错误 | 已有适合持续编辑的方案，不照搬固定超时与刷新降级。完整原文校验仍可作为独立候选，弥补骨架语义限制；预览基准的静态编辑收益不能推广为所有模板或整个插件更快 |
 | include/template 跳转：chezmoi-template | 增强原生 gf/gF，覆盖 include、includeTemplate、template、glob、symlink 等路径 | 已有较广覆盖，继续维护统一路径规则；无需为相同用途再加一套导航入口 |
 
@@ -141,7 +141,7 @@ target 及取消时的行为，避免隐式保存或覆盖。其余候选及取�
 
 | 代表功能 | 建议 | 原因与边界 |
 | --- | --- | --- |
-| 宿主语言格式化 | 格式化入口 `api.format`，setup 默认值与单次覆盖控制 host / gotmpl；README 提供固定 keymap/autocmd 回调，按 filetype 分流 | 沿用 output 的宿主配置，只支持 Conform / LSP，同步全文格式化；复用 re-add 静态写回，完整结果无法映射时整组取消 |
+| 宿主语言格式化 | 格式化入口 `api.format`，setup 默认值与单次覆盖控制 host / gotmpl；README 提供固定 keymap/autocmd 回调，按 filetype 分流 | 沿用 output 的宿主配置，只支持 Conform / LSP，同步全文格式化；复用静态写回，完整结果无法映射时整组取消 |
 | 加密 source 透明编辑：chezmoi-template、nvim-chezmoi | 仓库加密推荐 [git-crypt](https://github.com/AGWA/git-crypt)，不新增透明加解密入口 | 解锁后 source 和模板保持普通文本编辑流程，本地工作区明文落盘；不提供 chezmoi `.age` / `.asc` source 的透明编辑 |
 | 目标图标：chezmoi-template | 按需要选择，不作为核心缺口 | 图标可做可选集成；data 值说明已支持 completion.mask，默认全部遮盖，可按完整字段路径选择遮盖 |
 | Add / Forget / Update 等 CLI 入口：Telescope / Snacks 扩展 | Add 保留原规划，其余等具体工作流需要再加 | 简单包装命令的收益有限；优先补足模板编辑闭环，不把所有 CLI 子命令搬进插件 |

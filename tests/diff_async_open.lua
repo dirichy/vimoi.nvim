@@ -110,7 +110,7 @@ end
 -- target edits made while waiting and does not steal another tab's focus.
 local pair = open("target-edit")
 assert(require("vimoi.api").put_hunk() == nil)
-assert(require("vimoi.api").readd() == nil)
+assert(require("vimoi.api").get_all() == nil)
 diff.fold("zo")
 util.set_buffer_text(pair.target_buf, "value=C\n")
 vim.cmd("tabnew")

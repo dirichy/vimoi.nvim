@@ -26,7 +26,6 @@ local defaults = {
     debounce = 500,
   },
   format = { gotmpl = true, host = false, mode = "atomic" },
-  readd = { mode = "interactive" },
   completion = {
     enabled = true,
     host = true,
@@ -42,17 +41,19 @@ local defaults = {
   },
   ---@type VimoiKeymaps
   keymaps = vim.tbl_extend("force", M.fold_commands, {
-    cancel_command = "<leader>cx",
-    diff = "<leader>cd",
-    preview = "<leader>cp",
-    invalidate_cache = "<leader>cr",
-    readd = "<leader>ca",
-    toggle = "<leader>ct",
-    files = "<leader>cf",
+    cancel_command = false,
+    diff = false,
+    preview = false,
+    invalidate_cache = false,
+    toggle = false,
+    files = false,
+    hover = "K",
     goto_file = "gf",
     goto_file_line = "gF",
     diff_get = "do",
     diff_put = "dp",
+    diff_get_all = "dO",
+    diff_put_all = "dP",
   }),
 }
 
@@ -64,13 +65,15 @@ M.config = vim.deepcopy(defaults)
 ---@field diff? string|false
 ---@field preview? string|false
 ---@field invalidate_cache? string|false
----@field readd? string|false
 ---@field toggle? string|false
 ---@field files? string|false
+---@field hover? string|false
 ---@field goto_file? string|false
 ---@field goto_file_line? string|false
 ---@field diff_get? string|false
 ---@field diff_put? string|false
+---@field diff_get_all? string|false
+---@field diff_put_all? string|false
 ---@field fold_open? string|false
 ---@field fold_close? string|false
 ---@field fold_toggle? string|false
@@ -89,7 +92,6 @@ M.config = vim.deepcopy(defaults)
 ---@field watch? VimoiWatchOptions
 ---@field render? { validate?: boolean, debounce?: integer }
 ---@field format? VimoiFormatConfig
----@field readd? { mode?: VimoiMergeMode }
 ---@field completion? { enabled?: boolean, host?: boolean, mask?: "hint"|boolean|fun(key: string): boolean }
 ---@field diagnostics? { enabled?: boolean, host?: boolean }
 ---@field highlight? { mode?: "injection"|"rendered"|"disabled", template_bg?: string|{ dark: string, light: string } }
@@ -106,6 +108,10 @@ M.setup = require("vimoi.core.util").once(function(opts)
       error(name .. " configuration has moved to render; use render = { validate = true/false }", 0)
     end
   end
+  assert(
+    not opts or rawget(opts, "readd") == nil,
+    "readd was removed; use vimoi.api.get_all()/put_all() with per-call mode"
+  )
   local config = vim.tbl_deep_extend("force", vim.deepcopy(defaults), opts or {})
   -- Reject bad public settings before one-time CLI/watch/keymap initialization.
   vim.validate("chezmoi_executable", config.chezmoi_executable, "string")
@@ -117,8 +123,6 @@ M.setup = require("vimoi.core.util").once(function(opts)
     vim.validate(name, config[name], "table")
     vim.validate(name .. ".enabled", config[name].enabled, "boolean")
   end
-  vim.validate("readd", config.readd, "table")
-  require("vimoi.merge.apply").validate(config.readd.mode)
   require("vimoi.editor.format").validate(config.format)
   assert(config.format.buf == nil, "format.buf is only supported per call")
   vim.validate("completion.host", config.completion.host, "boolean")

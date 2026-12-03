@@ -42,12 +42,11 @@ local function fixture(diff)
   vim.fn.setqflist({}, " ", { title = "Existing", items = {} })
   choices = 0
 end
-assert(require("vimoi").config.readd.mode == "interactive")
 assert(require("vimoi").config.format.mode == "atomic")
 for _, mode in ipairs({ "atomic", "partial", "interactive" }) do
   fixture(true)
   local opts = { mode = mode }
-  local result = actions.readd(nil, opts)
+  local result = actions.get_all(opts)
   assert(opts.mode == mode)
   if mode == "atomic" then
     assert(result == nil and choices == 0 and util.buffer_text(source) == original)
@@ -139,11 +138,6 @@ assert(not actions.format({ buf = source, mode = "atomic", gotmpl = false, host 
 assert(util.buffer_text(source) == original and require("vimoi").config.format.mode == "partial")
 settle()
 assert(actions.format({ buf = source, gotmpl = false, host = { provider = "conform" } }))
-fixture(true)
-require("vimoi").config.readd.mode = "partial"
-assert(not actions.readd(nil, { mode = "atomic" }))
-assert(util.buffer_text(source) == original and require("vimoi").config.readd.mode == "partial")
-assert(actions.readd().merged > 0)
 -- Atomic rejection reports once with a count and reason; successful format is quiet.
 fixture(false)
 local notify, messages = vim.notify, {}

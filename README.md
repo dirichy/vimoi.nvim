@@ -40,7 +40,7 @@ With lazy.nvim:
 ```
 
 With another plugin manager, install the plugin and call `require("vimoi").setup()`.
-Set `vim.g.mapleader` first, then run `:checkhealth vimoi` after installation.
+Run `:checkhealth vimoi` after installation.
 
 The defaults work without extra options. For example, customize lazy.nvim's `opts`:
 
@@ -48,7 +48,7 @@ The defaults work without extra options. For example, customize lazy.nvim's `opt
 opts = {
   chezmoi_source_dir = "~/dotfiles", -- Only if you use a custom source directory
   split = "horizontal", -- Stacked windows
-  keymaps = { readd = false }, -- Disable the default ReAdd mapping
+  keymaps = { goto_file = false }, -- Disable template gf navigation
 }
 ```
 
@@ -73,16 +73,36 @@ See [Plugin integrations](#plugin-integrations) for optional plugin setup.
 
 ## Usage
 
-Open a chezmoi-managed source or target, then use these commands and default mappings:
+Open a chezmoi-managed source or target, then use these commands:
 
-| Command | Key | Purpose |
-| --- | --- | --- |
-| `:VimoiFiles` | `<leader>cf` | Pick a managed file and open its source |
-| `:VimoiToggle` | `<leader>ct` | Switch source / target, preserving unsaved edits |
-| `:VimoiPreview` | `<leader>cp` | Preview the current template as you type, without saving |
-| `:VimoiDiff` | `<leader>cd` | Compare rendered output with the actual target |
-| `:VimoiReAdd` | `<leader>ca` | Bring target changes back into source in bulk |
-| `:VimoiCancel` | `<leader>cx` | Cancel slow tasks |
+| Command | Purpose |
+| --- | --- |
+| `:VimoiFiles` | Pick a managed file and open its source |
+| `:VimoiToggle` | Switch source / target, preserving unsaved edits |
+| `:VimoiPreview` | Preview the current template as you type, without saving |
+| `:VimoiDiff` | Compare rendered output with the actual target |
+| `:VimoiDiffPutAll` / `:VimoiDiffGetAll` | Transfer all hunks in the current diff |
+| `:VimoiCancel` | Cancel slow tasks |
+
+Global entry mappings are disabled by default. To use shortcuts, set
+`vim.g.mapleader` before setup and choose mappings in `opts.keymaps`, for example:
+
+```lua
+opts = {
+  keymaps = {
+    diff = "<leader>cd",
+    preview = "<leader>cp",
+    toggle = "<leader>ct",
+    files = "<leader>cf",
+    invalidate_cache = "<leader>cr",
+    cancel_command = "<leader>cx",
+  },
+}
+```
+
+`gf` / `gF` remain automatic in templates and symlink sources; `do` / `dp` and
+fold keys remain automatic in diff views. Set `keymaps = false` to disable all
+mappings; see `:help vimoi-setup` for individual options.
 
 `:VimoiFiles` lists managed files and symlinks through `vim.ui.select`, reusing
 your configured picker UI. Search by target paths such as `.config/nvim/init.lua`;
@@ -108,8 +128,12 @@ In a template diff:
 Use the plugin's `do` / `dp` mappings or `:VimoiDiffGet` / `:VimoiDiffPut`;
 native `:diffget` / `:diffput` copy template source text. Plain files retain native `do` / `dp` behavior.
 
-`:VimoiReAdd` merges identifiable static changes in bulk while preserving expressions.
-Re-add, `do` / `dp`, and host formatting share the same merge engine and modes:
+`:VimoiDiffPutAll` / `:VimoiDiffGetAll` follow the current window's `dp` / `do` direction.
+Template diffs default to `dP` / `dO`; customize or disable them with
+`keymaps.diff_put_all` / `diff_get_all`.
+GetAll in source or PutAll in target writes identifiable static changes back to source
+while preserving expressions. They require an open diff, accept no paths, and do not promote previews.
+All-hunk transfer, `do` / `dp`, and host formatting share the same merge engine and modes:
 
 | `mode` | Behavior |
 | --- | --- |
@@ -117,7 +141,7 @@ Re-add, `do` / `dp`, and host formatting share the same merge engine and modes:
 | `"interactive"` | Ask about choices, apply accepted edits, then open and focus quickfix for unresolved changes. |
 | `"partial"` | Apply only unambiguous edits; report skipped edits by notification, without a picker or quickfix. |
 
-Re-add and hunk operations default to `"interactive"`; host formatting defaults to
+All-hunk and single-hunk operations default to `"interactive"`; host formatting defaults to
 `"atomic"`. A single hunk may contain multiple edits and partially succeed.
 Before each choice, Vimoi locates the target hunk and opens its folds.
 A centered floating panel reuses the source buffer, with a fixed
@@ -133,18 +157,17 @@ operation. Successful interactive retries clear only their own current issue lis
 
 ```lua
 require("vimoi").setup({
-  readd = { mode = "interactive" },
   format = { mode = "atomic" },
 })
 local api = require("vimoi.api")
-api.readd(nil, { mode = "partial" }) -- optional source/target path is first
+api.get_all({ mode = "partial" }) -- from the source window of an open diff
 api.put_hunk({ mode = "atomic" })
 api.get_hunk({ mode = "partial" })
 api.format({ mode = "interactive" })
 ```
 
-Plain text re-add replaces source with the full current target buffer, including
-unsaved edits; all three modes have the same result. Use `u` to undo.
+Plain-file PutAll/GetAll use native `:%diffput` / `:%diffget`, copying the peer's
+current text, including unsaved edits. Two diff buffers are required. Use `u` to undo.
 
 **Write-back changes buffers without saving or applying.** Review and save with `:write`,
 then run `chezmoi apply` to deploy.
@@ -221,7 +244,7 @@ are shown as `[runtime value]` because they can differ during template execution
 In templates and symlink sources, `gf` follows includes, shared templates, globs, and symlink paths;
 `gF` also supports `path:line[:column]`. Multiple matches open a picker; targets with local source files open their source preferentially.
 Source/target navigation resolves filenames without downloading externals or evaluating ignore rules.
-After changing configuration or attributes, press `<leader>cr` if an existing mapping is stale.
+After changing configuration or attributes, call `require("vimoi.api").invalidate_cache()` if an existing mapping is stale.
 Enable `%` matching for template blocks through the [vim-matchup integration](#vim-matchup).
 See `:help vimoi-navigation` for path rules.
 
@@ -233,7 +256,7 @@ See `:help vimoi-navigation` for path rules.
 
 Background tasks show progress after 1000ms. Literal edits rebuild from the cached
 skeleton immediately; structural or rendering-context changes use a 500ms debounce.
-Cancel running tasks with `:VimoiCancel` or `<leader>cx`, even before progress appears.
+Cancel running tasks with `:VimoiCancel`, even before progress appears.
 In a focused waiting float, use `q`, `Esc`, or `Ctrl-C`. Canceled pending write-back does not continue.
 
 ![Cancel a real slow render, continue editing, and open a working preview](https://github.com/dirichy/vimoi.nvim/releases/download/demos/cancel.gif)
@@ -241,7 +264,7 @@ In a focused waiting float, use `q`, `Esc`, or `Ctrl-C`. Canceled pending write-
 [Task cancellation recording (MP4)](https://github.com/dirichy/vimoi.nvim/releases/download/demos/cancel.mp4)
 
 Data, configuration, and discovered shared-template changes refresh automatically.
-Press `<leader>cr` if results remain stale. Template execution may invoke password helpers;
+Call `require("vimoi.api").invalidate_cache()` if results remain stale. Template execution may invoke password helpers;
 waits can be canceled and have no default timeout.
 
 ![Existing previews refresh after shared template and configuration data changes](https://github.com/dirichy/vimoi.nvim/releases/download/demos/dependencies.gif)
@@ -253,7 +276,8 @@ waits can be canceled and have no default timeout.
 Call `require("vimoi.api").hover()` on static template text to show documentation
 from the host LSP attached to rendered output. Enable the host server as usual;
 current rendered output is required. Float options such as `border` and `silent`
-follow Neovim hover. No default mapping is installed. To share `K`:
+follow Neovim hover. K defaults to template source, preserving user mappings and custom
+`keywordprg`; set `keymaps.hover = false` to disable it. For a custom K across filetypes:
 
 ```lua
 vim.keymap.set("n", "K", function()
@@ -447,10 +471,10 @@ entries; the template-only Conform adapter has been removed.
 ## Lua API
 
 `require("vimoi.api").diff_buffers(source_buf, target_buf, { filetype = "yaml" })`
-compares two loaded buffers, including unnamed and scratch buffers, with the same hunk operations and ReAdd.
+compares two loaded buffers, including unnamed and scratch buffers, with the same hunk operations and GetAll.
 See `:help vimoi-api` for the full API.
 
-![Horizontal diff of unnamed scratch buffers, hunk write-back, undo, and ReAdd](https://github.com/dirichy/vimoi.nvim/releases/download/demos/buffers.gif)
+![Horizontal diff of unnamed scratch buffers, hunk write-back, undo, and GetAll](https://github.com/dirichy/vimoi.nvim/releases/download/demos/buffers.gif)
 
 [Buffer API and horizontal splits recording (MP4)](https://github.com/dirichy/vimoi.nvim/releases/download/demos/buffers.mp4)
 
@@ -462,14 +486,14 @@ and template navigation. Their focus differs. This comparison uses
 
 | Feature | vimoi.nvim | chezmoi-template.nvim |
 | --- | --- | --- |
-| Compare and write back | Template-aware native diff, bidirectional hunks, static ReAdd | Preview annotations against the deployed file |
+| Compare and write back | Template-aware native diff, bidirectional hunks, all-hunk PutAll/GetAll | Preview annotations against the deployed file |
 | Host highlighting | Rendered output projection by default, optional injection | Tree-sitter injection |
 | Diagnostics | Template checks as you edit, plus LSP / nvim-lint host checks | Template execution checks on save |
 | Completion | Functions, data fields, locals, paths, block snippets; optional filtered data value docs | Functions, data fields with value docs, sensitive-field masking, block snippets |
 | Template formatting | Indent line-leading actions, preserving output text | Conform host formatting and directive indentation |
 | Target icons, transparent encryption | Not provided | mini.icons, optional decrypt/encrypt |
 | File selection and deployment | Managed-file picker and source / target toggle; deploy with the CLI | Multiple file pickers, apply commands, apply on save by default |
-| Default mappings | Global shortcuts, can be disabled | Opt-in source-buffer mappings |
+| Default mappings | Buffer navigation and diff operations; global shortcuts opt-in | Opt-in source-buffer mappings |
 | Neovim requirement | 0.11+ | 0.10+ |
 
 Consider it for formatting, encryption, and deployment integrations. vimoi focuses on comparing rendered
@@ -481,7 +505,6 @@ See the [implementation comparison and historical research](docs/plugin-comparis
 - Changes to dynamic or repeated output and `define` bodies usually need manual source edits.
 - Custom template delimiters and templates producing different results under `chezmoi cat` and `apply` are unsupported.
 - Source templates and rendered output must be valid UTF-8 text.
-- Encrypted files, symlinks, and script sources are unsupported by plain text ReAdd.
 - Icons, file browsing, and apply commands are not provided; deploy with the chezmoi CLI.
 - Transparent editing of chezmoi-encrypted source is not provided. For repository encryption, we recommend [git-crypt](https://github.com/AGWA/git-crypt): unlocked templates are directly editable, and the local working tree is plaintext. See [chezmoi transparent encryption](https://www.chezmoi.io/user-guide/encryption/transparent/).
 

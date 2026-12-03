@@ -44,7 +44,7 @@ end
 ---@field skipped integer Original hunks containing rejected edits.
 ---@field reasons VimoiSkippedHunk[]
 
----One implementation for re-add, single hunks and formatter output.
+---One implementation for all-hunk transfers, single hunks and formatter output.
 ---All planning, choices and inference finish before applying source edits.
 ---@param source integer
 ---@param trace VimoiSourceMapTrace
@@ -114,7 +114,7 @@ function M.apply(source, trace, target, opts)
     return nil, "cannot infer static edit: " .. tostring(err), issues
   end
   if mode == "atomic" and not opts.hunks and predicted.output ~= target then
-    return nil, "re-added output does not match the requested edit", issues
+    return nil, "merged output does not match the requested edit", issues
   end
   if not valid() then
     return nil, "source or rendering context changed; merge cancelled"

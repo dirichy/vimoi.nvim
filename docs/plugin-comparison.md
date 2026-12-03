@@ -25,7 +25,7 @@
 | target 文件类型 | 模板及普通 managed source 按真实 target 识别 | 模板及普通 managed source 均有 |
 | 宿主高亮 | 默认解析渲染结果并投射回源码；可选 injection；缺少 parser 回退 syntax | Tree-sitter injection |
 | 预览 | 未保存 buffer 实时只读预览，失败保留旧结果；支持横向或纵向分屏 | 相同基本能力，慢渲染默认降级为保存刷新 |
-| 比较和写回 | 原生 diff 投影、同步滚动、折叠、双向 do/dp；ReAdd 保留表达式写回可确定的静态修改 | 预览中以 extmark / virtual lines 显示相对已部署文件的差异；未发现对应 hunk 写回 |
+| 比较和写回 | 原生 diff 投影、同步滚动、折叠、双向 do/dp 与 PutAll/GetAll；写回可确定的静态修改并保留表达式 | 预览中以 extmark / virtual lines 显示相对已部署文件的差异；未发现对应 hunk 写回 |
 | 无名 buffer 比较 | `diff_buffers()` 支持已加载的无名及 scratch buffer | 未发现同类公开入口 |
 | 模板诊断 | 编辑时检查语法与执行错误 | 保存时完整执行模板检查 |
 | 宿主诊断 | 复用已启用 LSP 和 nvim-lint stdin 检查器，检查渲染结果并映射回源码 | 未发现同类集成 |
@@ -35,8 +35,8 @@
 | 图标 | 未提供 | mini.icons 按 target 名称解析 |
 | 透明加密 | 未提供；仓库加密推荐 git-crypt | 可选 `.age` / `.asc` 解密读取、加密保存，委托 chezmoi |
 | managed-files picker | VimoiFiles：chezmoi 提供列表，vim.ui.select 选择并打开 source | snacks / telescope / fzf-lua / mini.pick / vim.ui.select |
-| 部署 | 无 apply 命令；Put/Get 与 ReAdd 只改 buffer | 显式 apply，默认 `apply.on_save = true`、`force = false` |
-| 默认按键 | 全局快捷键，可全部关闭；视图映射按窗口启用 | 默认关闭，可选 source buffer 局部快捷键 |
+| 部署 | 无 apply 命令；单 hunk 与批量 Put/Get 只改 buffer | 显式 apply，默认 `apply.on_save = true`、`force = false` |
+| 默认按键 | 全局入口按需配置；buffer 跳转与视图映射自动启用，可单独关闭 | 默认关闭，可选 source buffer 局部快捷键 |
 | 耗时渲染 | 后台进度与取消入口，无默认超时 | 模板执行 10 秒超时；预览默认超过 500ms 降级为保存刷新 |
 | 版本与平台 | Neovim 0.11+；目前验证 Linux | README 要求 Neovim 0.10+，声明 macOS / Linux / Windows 测试 |
 

@@ -44,7 +44,7 @@ vim.api.nvim_buf_call(source_buf, function()
 end)
 
 util.set_buffer_text(source_buf, "left=abcd{{ if true }}middle=mnop{{ end }}right=wxyz\n")
-local summary = assert(require("vimoi.api").readd())
+local summary = assert(require("vimoi.api").put_all())
 assert(summary.merged == 1 and summary.skipped == 0, vim.inspect(summary))
 assert(util.buffer_text(source_buf) == merged)
 

@@ -152,18 +152,24 @@ function M.get_hunk(opts)
   return require("vimoi.merge").get_hunk(opts)
 end
 
----Immediate re-add summary. Internal hunk/trace fields are not part of this contract.
----@class VimoiReAddResult
----@field merged integer Number of original hunks with applied edits.
----@field skipped integer Number of original hunks with skipped edits; a partially merged hunk may count in both.
----@field reasons { reason?: string }[] One explanation per skipped edit; several can belong to one hunk.
+---Immediate all-hunk transfer summary.
+---@class VimoiDiffResult
+---@field merged integer Hunks with applied edits; partial hunks can count in both merged and skipped.
+---@field skipped integer Hunks with skipped edits.
+---@field reasons { reason?: string }[] One explanation per skipped edit.
 
----Write target changes to source; preserve template structure when applicable.
----@param path? string Source or target path; defaults to the current buffer.
----@param opts? { mode?: VimoiMergeMode } Overrides setup.readd.
----@return VimoiReAddResult? Immediate completion only; nil while rendering or a choice is pending, or on failure.
-function M.readd(path, opts)
-  return require("vimoi.merge").readd(path, opts)
+---Put all hunks into the other window of the current diff.
+---@param opts? { mode?: VimoiMergeMode } Defaults to interactive.
+---@return VimoiDiffResult? Nil while pending, or on failure.
+function M.put_all(opts)
+  return require("vimoi.merge").put_all(opts)
+end
+
+---Get all hunks from the other window of the current diff.
+---@param opts? { mode?: VimoiMergeMode } Defaults to interactive.
+---@return VimoiDiffResult? Nil while pending, or on failure.
+function M.get_all(opts)
+  return require("vimoi.merge").get_all(opts)
 end
 
 ---Run a source-map-aware fold command in both diff windows.
@@ -236,13 +242,12 @@ M.register = require("vimoi.core.util").once(function()
     desc = "Get the other chezmoi diff window's hunk into the current window",
   })
 
-  vim.api.nvim_create_user_command("VimoiReAdd", function(args)
-    M.readd(args.fargs[1])
-  end, {
-    nargs = "?",
-    complete = "file",
-    desc = "Re-add target changes to the chezmoi source buffer",
-  })
+  vim.api.nvim_create_user_command("VimoiDiffPutAll", function()
+    M.put_all()
+  end, { desc = "Put all hunks into the other diff window" })
+  vim.api.nvim_create_user_command("VimoiDiffGetAll", function()
+    M.get_all()
+  end, { desc = "Get all hunks from the other diff window" })
 
   vim.api.nvim_create_user_command("VimoiCancel", M.cancel_command, {
     desc = "Select and cancel a running chezmoi command",
@@ -250,7 +255,6 @@ M.register = require("vimoi.core.util").once(function()
 
   local keymaps = require("vimoi").config.keymaps
   for name, desc in pairs({
-    readd = "Re-add target changes to chezmoi source",
     cancel_command = "Cancel running chezmoi command",
     diff = "Open chezmoi diff",
     preview = "Preview chezmoi template",

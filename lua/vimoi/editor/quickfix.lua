@@ -1,7 +1,7 @@
 local M = {}
 local util = require("vimoi.core.util")
 
----Show unresolved edits in source, translating old positions after a partial re-add.
+---Show unresolved edits in source, translating old positions after a partial write-back.
 ---Only clear a successful operation's own current list; preserve other tools' lists.
 ---@param source integer
 ---@param operation string

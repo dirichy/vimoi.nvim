@@ -276,9 +276,6 @@ elseif demo == "diagnostics" then
   })
   vim.lsp.enable("vimoi_demo_lua")
   vim.diagnostic.config({ virtual_text = true, signs = false, update_in_insert = false })
-  vim.keymap.set("n", "K", function()
-    require("vimoi.api").hover({ border = "rounded" })
-  end, { desc = "Host LSP hover" })
   vim.keymap.set("n", "<leader>e", vim.diagnostic.open_float, { desc = "Show diagnostics" })
 elseif demo == "navigation" then
   vim.fn.mkdir(source_root .. "/.chezmoitemplates", "p")
@@ -326,6 +323,7 @@ require("vimoi").setup({
   chezmoi_executable = wrapper,
   chezmoi_config_path = config,
   split = demo == "buffers" and "horizontal" or "vertical",
+  keymaps = { cancel_command = "<leader>cx", invalidate_cache = "<leader>cr" },
   diagnostics = { host = demo == "diagnostics", enabled = demo ~= "cancel" },
   format = { gotmpl = true, host = demo == "format" and { provider = "conform" } or false },
   highlight = {

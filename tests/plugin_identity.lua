@@ -13,9 +13,9 @@ vim.env.VIMOI_TEST_CONFIG = fixture .. "/empty.toml"
 vim.env.VIMOI_TEST_SOURCE = fixture .. "/source"
 dofile("tests/helpers/setup.lua")({ chezmoi_executable = fixture .. "/chezmoi-wrapper.sh" })
 local api = require("vimoi.api")
-assert(type(api.readd) == "function" and rawget(api, "template_readd") == nil)
-assert(require("vimoi").config.keymaps.readd == "<leader>ca")
-for _, command in ipairs({ "Diff", "DiffPut", "DiffGet", "Preview", "Toggle", "ReAdd", "Cancel" }) do
+assert(type(api.get_all) == "function" and type(api.put_all) == "function" and api.readd == nil)
+assert(require("vimoi").config.keymaps.readd == nil)
+for _, command in ipairs({ "Diff", "DiffPut", "DiffGet", "Preview", "Toggle", "DiffGetAll", "DiffPutAll", "Cancel" }) do
   assert(vim.fn.exists(":Vimoi" .. command) == 2)
 end
 assert(vim.fn.exists(":VimoiTmplReAdd") == 0 and vim.fn.exists(":ChezmoiTmplReAdd") == 0)

@@ -27,14 +27,14 @@ Enter
 # Plain files keep native diffget semantics.
 Type "dozR"
 Sleep 1200ms
-# ReAdd takes the entire target buffer, including unsaved text.
-Type ":VimoiReAdd"
+# GetAll takes the entire target buffer, including unsaved text.
+Type ":VimoiDiffGetAll"
 Enter
 Type "zR"
 Sleep 1200ms
 Type "uzR"
 Sleep 1200ms
-Type ":VimoiReAdd"
+Type ":VimoiDiffGetAll"
 Enter
 Type "zR"
 Sleep 1200ms

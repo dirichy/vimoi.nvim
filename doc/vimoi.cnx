@@ -76,7 +76,6 @@ setup 只初始化本地状态，不运行 chezmoi，也不为监听而遍历 so
         debounce = 500,
       },
       format = { gotmpl = true, host = false, mode = "atomic" },
-      readd = { mode = "interactive" },
       completion = {
         enabled = true,
         host = true,
@@ -90,16 +89,19 @@ setup 只初始化本地状态，不运行 chezmoi，也不为监听而遍历 so
         template_bg = "NormalFloat",
       },
       keymaps = {
-        diff = "<leader>cd",
-        preview = "<leader>cp",
-        toggle = "<leader>ct",
-        invalidate_cache = "<leader>cr",
-        readd = "<leader>ca",
-        cancel_command = "<leader>cx",
+        diff = false,
+        preview = false,
+        toggle = false,
+        files = false,
+        invalidate_cache = false,
+        cancel_command = false,
+        hover = "K",
         goto_file = "gf",
         goto_file_line = "gF",
         diff_get = "do",
         diff_put = "dp",
+        diff_get_all = "dO",
+        diff_put_all = "dP",
         fold_open = "zo",
         fold_close = "zc",
         fold_toggle = "za",
@@ -207,7 +209,7 @@ view 只通知关闭状态，不保存 merge 的继续执行或取消句柄。
 需要等待结果时立即显示聚焦浮窗，异步进程暂停调用流程，Neovim 仍正常处理输入。
 在浮窗按 q、Esc、Ctrl-C 或关窗会取消；离开聚焦浮窗也会取消。取消会结束进程（Unix
 下包括同一进程组的子进程），阻止待处理的写回。路径和配置路径查询等快速命令仍直接
-执行。put/get/re-add 等待渲染复用相同浮窗；取消 diff 初次渲染会结束该视图，保留 buffer。
+执行。put/get/静态写回 等待渲染复用相同浮窗；取消 diff 初次渲染会结束该视图，保留 buffer。
 取消 preview 时显示错误，修改后可以恢复预览。
 
                                                     *vimoi-diagnostics*
@@ -264,22 +266,27 @@ init 模板使用 --init；已有哨兵限制仍适用。
 取消不会产生模板诊断，后续编辑或失效可以重试。诊断开关在首次 setup 时确定；卸载或切换文件类型会释放
 待处理检查，重新启用会附加已有模板 buffer。
 
-默认普通模式入口映射：
-    <leader>cd    打开 diff                 全局
-    <leader>cp    打开模板预览             全局
-    <leader>ct    切换 source/target       全局
-    <leader>cr    清理缓存并重新扫描监听   全局
-    <leader>ca    将 target 修改写回模板    全局
-    <leader>cx    选择并取消耗时命令   全局
-
-先设置 `vim.g.mapleader` 再调用 setup。任一 keymap 值改为其他字符串可以换键，
-设为 `false` 或空字符串可关闭单项；`keymaps = false` 可关闭全部。省略的项使用默认值： >lua
+全局入口默认不映射，命令与 Lua API 始终可用。需要 leader 按键时，在 setup 前
+设置 vim.g.mapleader，并按需配置，例如： >lua
     require("vimoi").setup({
-      keymaps = { diff = "<leader>hd", readd = false },
+      keymaps = {
+        diff = "<leader>cd",
+        preview = "<leader>cp",
+        toggle = "<leader>ct",
+        files = "<leader>cf",
+        invalidate_cache = "<leader>cr",
+        cancel_command = "<leader>cx",
+      },
     })
 <
-`gf` / `gF` 仅在模板和 symlink source 中启用；hunk 写回和折叠仅在模板 diff session
-窗口聚焦时启用，离开窗口即恢复原有 buffer 映射。只读预览不安装 hunk 写回映射；re-add 会切换到真实 diff。`require("vimoi").setup()` 是 lazy.nvim 默认 main 模块使用的配置入口，
+任一 keymap 值可设为自定义字符串；false 或空字符串关闭单项。
+keymaps = false 关闭所有映射，包括路径跳转和视图映射。
+省略项沿用默认值：全局入口不映射，buffer 跳转与视图操作仍自动映射。
+可在 keymaps 中设置 goto_file = false、goto_file_line = false，分别关闭 gf/gF。
+
+`K` 仅在模板 source 中自动启用，保留用户映射和自定义 keywordprg，
+可通过 keymaps.hover = false 关闭。`gf` / `gF` 仅在模板和 symlink source 中启用；hunk 写回和折叠仅在模板 diff session
+窗口聚焦时启用，离开窗口即恢复原有 buffer 映射。只读预览不安装 hunk 写回映射，批量传递也不用于预览。`require("vimoi").setup()` 是 lazy.nvim 默认 main 模块使用的配置入口，
 交互操作放在 `vimoi.api` 中。
 
 `setup()` 只初始化一次，成功后全部配置固定；再次调用会在修改状态前报错。
@@ -292,7 +299,7 @@ init 模板使用 --init；已有哨兵限制仍适用。
 :VimoiFiles
     异步查询受管理文件和 symlink，通过 vim.ui.select 选择并编辑 source。
     默认按相对 destination 的 target 路径搜索；files.path = "source" 改用 source 名。
-    默认映射 <leader>cf；每次重新查询，遵循 chezmoi ignore 规则，排除目录。
+    无默认映射；每次重新查询，遵循 chezmoi ignore 规则，排除目录。
     取消选择不打开文件；用 VimoiCancel 取消耗时查询，无默认超时。不保存或 apply。
     离开发起窗口/buffer 或编辑文本后丢弃延迟结果，打开文件时保留原生编辑保护。
 
@@ -300,7 +307,7 @@ init 模板使用 --init；已有哨兵限制仍适用。
 :VimoiToggle [path]
     不开 diff，打开当前文件的另一侧；传入 path 时打开该 source/target 路径的另一侧。
     预览结果窗口切回 source，source 窗口打开真实 target；没有 target 的共享模板等
-    source-only 文件会报错。默认 <leader>ct，不渲染、apply 或自动保存，保留原生保护。
+    source-only 文件会报错。无默认映射，不渲染、apply 或自动保存，保留原生保护。
 
                                                             *:VimoiPreview*
 :VimoiPreview [source]
@@ -331,7 +338,7 @@ init 模板使用 --init；已有哨兵限制仍适用。
 
                                                             *:VimoiCancel*
 :VimoiCancel
-    只有一个运行中的耗时命令时直接取消，多个时通过 picker 选择。默认映射 <leader>cx；
+    只有一个运行中的耗时命令时直接取消，多个时通过 picker 选择。无默认映射；
     也可调用
     `require("vimoi.api").cancel_command()`。没有运行中的命令时不做任何事。
 
@@ -363,20 +370,21 @@ setup.format.host = { provider = "conform" }，模板统一调用 api.format。
 Conform 仍负责选择宿主 formatter。旧的模板标签适配器已删除，请从 Conform 配置中移除
 formatters.vimoi 及 gotmpl = { "vimoi" }。参见 |vimoi.api.format()| 和 README 的快捷键示例。
 
-                                                          *:VimoiReAdd*
-:VimoiReAdd [path]
-    将 target 修改写回 source，保留模板结构。path 可指定 source 或 target，省略时
-    使用当前 buffer。已有 diff session 直接复用；否则自动打开 diff，初次渲染完成后
-    继续写回。只读预览会切换到真实 target diff。动态或重复区域仍需手动处理，位置
-    有歧义时先定位 target hunk 并展开相关折叠，再交互选择落点。
-    居中浮窗复用 source buffer，顶部固定显示提示和高亮的待插入内容，最多四行、
-    每行 80 个字符，超长用 ... 省略。source 落点显示醒目的 inline 标签，按标签选择，
-    Esc / Ctrl-C 跳过。通过原生 getchar 等待按键；结束后关闭浮窗、清除标签，
-    重新检查再写回。
-    仅修改 source buffer，不自动保存。
-    普通文本文件将 target buffer 的全部内容复制到 source，覆盖 source 原有未保存
-    修改，可用 undo 恢复；已打开的原生 diff 复用。target 须存在或已在 buffer 中加载。
-    不更新文件属性；加密文件、symlink 和脚本 source 暂不支持普通文本写回。
+                                                     *:VimoiDiffPutAll*
+:VimoiDiffPutAll
+    将当前 diff 窗口的全部差异送到另一侧。
+    模板 diff 默认映射 dP，可通过 keymaps.diff_put_all 修改或关闭。
+                                                     *:VimoiDiffGetAll*
+:VimoiDiffGetAll
+    将另一侧的全部差异取入当前 diff 窗口。
+    模板 diff 默认映射 dO，可通过 keymaps.diff_get_all 修改或关闭。
+
+    两者仅用于已有 diff，不接受路径参数。方向与 do/dp 一致：source put 或 target get
+    将渲染输出写入 target；source get 或 target put 将可确定的静态修改写回模板。
+    普通文件沿用 :%diffput / :%diffget，需要两个 diff buffer。
+    不自动打开 diff，不将预览切换为 diff，不保存或 apply。
+    静态修改有歧义时按标签选择落点，动态或重复区域仍需手动编辑。
+    合并模式见 |vimoi-merge| 和 |vimoi.api.get_all()|。
 
 ==============================================================================
 模板 DIFF                                             *vimoi-template-diff*
@@ -414,7 +422,7 @@ session 失效，旧的刷新或合并结果会被丢弃。重复打开 diff 或
 复用已渲染的结构；新的、未缓存的 action 序列才会异步执行
 `chezmoi execute-template`，过期结果会被丢弃。
 
-put 和 template re-add 仅局部写回 source，不再替换整个 buffer；一次操作的
+put 和 template 静态写回 仅局部写回 source，不再替换整个 buffer；一次操作的
 多处修改可一次 undo/redo。put 后不再强制收起全部折叠，由 Neovim 原生更新折叠范围
 和打开状态。末尾换行仍由 buffer 的 `endofline` 选项控制；与之前相同，原生文本 undo
 不会恢复该选项。
@@ -434,7 +442,7 @@ source EOF 与 output EOF 明确对应，空输出的 byte 0 也按 EOF 处理�
 
 编辑模板时执行 `:VimoiPreview`，也可传入明确的 source 路径。左侧继续编辑模板，
 右侧用临时只读 buffer 显示渲染结果，并使用宿主 filetype。支持未命名 buffer 和没有
-受管理 target 的模板片段；不会保存、re-add 或 apply。Init 模板和 diff 一样使用
+受管理 target 的模板片段；不会保存、静态写回 或 apply。Init 模板和 diff 一样使用
 `execute-template --init`。
 
 预览复用 diff 的异步渲染、500ms 结构 debounce、增量语法/结构缓存和 source map 光标与
@@ -474,10 +482,12 @@ session 的 `loading` 表示首次渲染状态，
 反方向，在 source 按 dp 或执行 :VimoiDiffPut，在 target 按 do 或执行 :VimoiDiffGet，会把当前 hunk 的
 渲染结果写入 target，包括动态值和循环展开，不会复制模板源码。其余 target hunk 保留；
 局部写入支持 undo/redo，不自动保存任何文件。`keymaps.diff_get`、`keymaps.diff_put`
-分别配置两侧的 do、dp。上述语义依赖映射或插件命令；原生 :diffget、:diffput 及
+分别配置两侧的 do、dp。dO / dP 对应批量 get/put，通过
+keymaps.diff_get_all、keymaps.diff_put_all 配置，沿用 do/dp 的焦点范围及映射恢复规则。
+预览不安装这两个按键；普通文件的原生 diff 使用对应命令。上述语义依赖映射或插件命令；原生 :diffget、:diffput 及
 normal! 会绕过它们，仍直接复制模板源码。
 
-put、get 或 template re-add 需要渲染时（首次渲染或 source map 过期），
+put、get 或 template 静态写回 需要渲染时（首次渲染或 source map 过期），
 会打开并聚焦等待窗口，异步完成后继续合并。按 q、<Esc>、<C-c>、关闭或离开等待窗口都会取消本次合并。put/get
 保留触发时的光标行；等待或选择位置期间，两侧文本或渲染上下文变化都会取消。
 关闭或替换 session 后，旧的选择回调也不能再写入。渲染进程不会
@@ -485,7 +495,7 @@ put、get 或 template re-add 需要渲染时（首次渲染或 source map 过�
 
 对于普通文件，`do` 和 `dp` 保持 Neovim 原本的含义。
 
-`:VimoiReAdd` 会在一个事务中应用所有互不冲突的静态 hunk，并对控制块边界的
+source 中 :VimoiDiffGetAll 或 target 中 :VimoiDiffPutAll 会在一个事务中应用接受的静态 hunk，并对控制块边界的
 插入进行交互选择。相邻 action 之间的哨兵会记录空槽位是否执行、执行次数和输出位置；
 候选位置根据这些记录和 trim 规则推算。选定修改后复用已有动态输出和执行顺序，
 局部补入转义标签的已知花括号输出，以及新增静态槽位和哨兵。修改已有控制结构或
@@ -654,12 +664,12 @@ action 外提供 if、ifelse、range、with、define、block 和 comment 块 sni
 静态区域也提供共享 output 的宿主 LSP 候选，需要当前渲染结果及已绑定的宿主服务器。
 completion.host 默认为 true，设为 false 可单独关闭。按 source 光标选择静态片段，
 通过首次执行位置请求并映射编辑；重复片段写回共享源码。只接受属于该片段的主编辑，
-普通文本中的 {{ 复用 re-add 转义。支持多行文本及普通占位符 snippet；需要模板转义的
+普通文本中的 {{ 复用 静态写回 转义。支持多行文本及普通占位符 snippet；需要模板转义的
 snippet、变量和 choice 在接受时拒绝；解析和转义只检查选中的一项，不遍历候选列表。
 额外编辑和 command 被过滤，resolve 只补充说明，
 若返回额外编辑或 command 则取消接受。光标、source/output 或上下文变化后拒绝旧候选。
 候选标记为需重新请求，避免继续输入时复用旧坐标。编辑由 blink 应用，保留其撤销及
-snippet 引擎；不经过 format/re-add 的全文 diff。只有 blink 接口，没有 omnifunc 接口。
+snippet 引擎；不经过 format/静态写回 的全文 diff。只有 blink 接口，没有 omnifunc 接口。
 
 字段和 glob 目标路径补全按需异步读取并缓存 data；source/template 路径直接使用配置的
 source root。上下文只覆盖根表及 chezmoi 字段，不深拷贝无关数据，嵌套缓存数据只读。
@@ -705,7 +715,7 @@ editor/diagnostic.lua 负责诊断展示、清理及宿主 provider 管理；宿
 `diagnostic` 负责该 buffer 的原生 LSP 激活、nvim-lint 进程取消和诊断区域投影。
 source_map.restore 无须再次执行即可还原完整输出和 byte 映射。
 
-render.edit_output 统一负责 output 编辑回调、re-add 规划及提交。回调返回前必须完成编辑，
+render.edit_output 统一负责 output 编辑回调、静态写回 规划及提交。回调返回前必须完成编辑，
 但同步 formatter 内部可能等待。执行期间 session.editing 让映射暂不可用并暂停 output
 刷新，拒绝重入。source/上下文变化时取消提交。atomic 规划拒绝 skipped/歧义位置，
 推算输出必须与完整候选一致。接受的 source 修改合为一次 undo。无论成功或失败，
@@ -746,7 +756,7 @@ restore() 原地消费首次成功结果，后续调用忽略新的输出/错误
 `merge_plan.plan(trace, target_text, hunks)` 返回 edits、choices 和 skipped，复用 trace
 中的完整控制标签范围（包括跨行标签）。`merge_plan.apply_source_edits()` 只构造转义后的
 源码修改，不调用 UI 或外部进程。`source_map.rebuild_after_edits()` 推算完整 trace，
-包括新增的常量花括号标签。`merge` 统一负责选择位置、快照检查及 put/template re-add 的
+包括新增的常量花括号标签。`merge` 统一负责选择位置、快照检查及 put/template 静态写回 的
 显式写入。hunk 为合并规划保留完整行投射；原生 diff 展示和 source 侧选择则先去除
 未变化的前后缀，仅投射实际变化的字节范围，避免裁剪空白后的条件块因共用换行而
 包含未执行分支。行内插入借用同一输出行的相邻内容定位显示，合并时仍保留可能的
@@ -766,10 +776,10 @@ WinEnter/WinLeave 为当前窗口安装和恢复映射，
 `view.current()` 获取当前视图并清理失效绑定。
 `view.is_valid()` 检查注册关系及 buffer/window 绑定，buffer 改名不会解除视图；异步
 写回单独记录路径、文本和渲染上下文，变化时取消写入。
-`vimoi.merge` 统一 put/get/re-add、路径解析和普通文本写回。
-模板合并规划保持按需加载；打开 diff/preview 或普通文件 re-add 都不会加载它。
+`vimoi.merge` 统一单 hunk 与全部差异的 put/get；普通文件批量传递沿用原生 diff 命令。
+模板合并规划保持按需加载；打开 diff/preview 或普通文件 静态写回 都不会加载它。
 `cli.counterpart_path()` 统一管理双向路径缓存，toggle 直接复用；
-`cli.resolve_paths()` 将同一映射整理为 source/target 文件对，供 diff 和 re-add 使用。
+`cli.resolve_paths()` 将同一映射整理为 source/target 文件对，供 diff 使用。
 `merge/plan.lua` 保留字节定位和花括号转义。
 `editor/diagnostic.lua` 统一模板和宿主诊断，包括宿主 provider 的清理。
 `core/source.lua` 统一源文件名规则和路径语义，CLI、render 和 merge 可直接复用，
@@ -818,7 +828,7 @@ require("vimoi.api").diff_buffers({source_buf}, {target_buf}, {opts})
     gotmpl。不查询 source/target 路径，也不执行 chezmoi cat 校验，即使配置了
     render.validate = true。保留 buffer 名称。
     可选的 `filetype` 指定 source 宿主语言和 target filetype；省略时使用 target
-    当前的 filetype，再回退到根据名称和内容识别。支持模板 hunk 操作和 ReAdd，
+    当前的 filetype，再回退到根据名称和内容识别。支持模板 hunk 操作和 批量传递，
     使用未保存的 buffer 内容，视图生命周期与文件 diff 相同。始终返回 nil；
     渲染异步完成，不自动保存或 apply。
 
@@ -849,7 +859,8 @@ require("vimoi.api").hover({opts})
     未执行分支不弹窗。静态位置按各 client 的字符编码转换坐标。光标、窗口、
     source/output 或上下文变化后丢弃旧响应。多个 client 的文档合并显示。
     opts 沿用原生 hover 浮窗选项，包括 border、silent；浮窗属于 source，不直接用
-    output 范围高亮源码。不修改文本、不设置默认按键，返回 nil。K 映射见 README。
+    output 范围高亮源码。不修改文本，返回 nil。模板 source 默认将 K 映射到此接口；已有用户映射或自定义
+    keywordprg 时保留原生行为。keymaps.hover = false 可关闭，也可配置其他按键。
 
                                          *vimoi.api.format()*
 require("vimoi.api").format({opts})
@@ -871,7 +882,7 @@ require("vimoi.api").format({opts})
 <
     host 需要当前渲染结果；先等待模板检查或打开 preview。Conform 沿用宿主
     filetype 配置（包括 LSP 策略），LSP 使用已绑定的一个 client。仅同步全文格式化，
-    不支持任意回调或区域选项。mode 与 re-add 相同：atomic 整组成功或全取消；
+    不支持任意回调或区域选项。mode 与 静态写回 相同：atomic 整组成功或全取消；
     interactive 逐项选择落点，剩余项聚焦 quickfix；partial 仅接受无歧义修改并通知，
     不询问、不打开 quickfix。部分模式仅保留接受的 source 修改，可能只完成部分格式化。
     无论成功或失败，output 均从当前 source 异步刷新，宿主功能等待新映射后恢复；
@@ -887,24 +898,23 @@ require("vimoi.api").format({opts})
     autocmd。按键可用 mode="interactive"，保存前推荐 mode="atomic"。
     完整示例见 README 的宿主格式化部分；用其替换旧 hook，避免重复注册。
 
-                                         *vimoi.api.readd()*
-require("vimoi.api").readd({path}, {opts})
-    将 target 修改写回 source，必要时自动打开 diff。可选 path 为 source 或 target，
-    省略时使用当前 buffer；已有 session 复用，只读预览切换到真实 diff。动态修改
-    留待手动处理，位置有歧义时交互选择。返回包含
-    `merged`、`skipped` 和 `reasons` 的表；失败或等待渲染/选择时返回 nil。
-    opts.mode 覆盖 setup.readd.mode，默认 interactive：choice 立即询问，先定位两侧
-    上下文，应用接受项，跳过项打开并聚焦 quickfix。atomic 遇到拒绝项或待选择位置
-    整次取消，仅通知一次失败数量及原因，不询问、不打开 quickfix。partial 只应用无歧义修改并通知，不询问、不打开
-    quickfix。成功的交互重试仅清理该 source 的 re-add 当前问题列表。
-    单 hunk 的 put_hunk/get_hunk 也接受相同 opts.mode，默认 interactive；一个 hunk
-    可拆成多个 edit，交互和部分模式均可部分成功。source 到 target 的原生复制方向不受影响。
-    merged/skipped 分别计数含已应用/跳过修改的原始 hunk；部分合并的 hunk 可同时计入
-    两者。reasons 是逐项跳过修改的数组，各项的 reason 为原因字符串（可缺省）；
-    同一 hunk 可有多项。其他内部字段不属于公开契约。
-    普通文本文件复制 target buffer 的全部内容，返回同样结构，skipped 为 0、reasons
-    为空数组。两侧已加载的未保存内容优先于磁盘。source buffer 不自动保存，不更新
-    文件属性；支持的 source 类型见 |:VimoiReAdd|。
+                                         *vimoi.api.put_all()*
+require("vimoi.api").put_all({opts})
+                                         *vimoi.api.get_all()*
+require("vimoi.api").get_all({opts})
+    在当前 diff 中传递全部差异，方向与 put_hunk/get_hunk 一致。不接受路径，
+    不自动打开 diff，也不将预览切换为 diff。普通文件需要当前 tab 内恰有两个可见
+    diff buffer。opts.mode 默认 interactive：选择落点、应用接受项，并聚焦 quickfix
+    查看未解决项。atomic 遇拒绝项或待选择位置时整次取消，不询问、不打开 quickfix；
+    partial 仅应用无歧义修改并通知，不询问、不打开 quickfix。
+    三种模式用于 target 修改写回模板；渲染结果写入 target 及普通文件传递均复制
+    另一侧的完整内容。读取当前 buffer，包括未保存修改。
+
+    立即完成时返回 { merged, skipped, reasons }，失败或等待渲染/选择时返回 nil。
+    merged/skipped 计数含已应用/跳过修改的 hunk；部分合并的 hunk 可同时计入两者。
+    reasons 为逐项跳过修改的数组，各项可带 reason 字符串；同一 hunk 可含多项。
+    无差异时计数为零。成功的交互重试只清理本次操作自己的当前 quickfix 列表，
+    保留其他工具的列表。不自动保存文件。
 
                                                *vimoi.api.fold()*
 require("vimoi.api").fold({command})
@@ -988,7 +998,7 @@ source 树。新建或移动目录、文件系统
 健康检查不调用 setup、不启动 chezmoi、不渲染模板、不读取 data/密码助手、不修改文件。
 CLI setup 未成功时说明路径尚未发现。config 只检查存在性和可读性，不执行或验证内容；
 未显式指定的默认配置可以不存在。setup 失败时还需检查原始启动错误；报告使用最近一次
-成功配置或默认值。保存 target 不会自动 re-add，请使用手动命令；复杂动态输出修改需要
+成功配置或默认值。保存 target 不会自动 静态写回，请使用手动命令；复杂动态输出修改需要
 手动编辑 source，不计划自动反向合并。
 
 `gotmpl Tree-sitter parser is required`

@@ -87,7 +87,7 @@ local ok, result = xpcall(function()
   elseif demo == "buffers" then
     assert(view and view.buffer_pair and not view.loading, "scratch diff is not ready")
     assert(vim.api.nvim_buf_get_name(source_buf) == "" and vim.api.nvim_buf_get_name(view.target_buf) == "")
-    assert(source == "name: {{ .name | quote }}\ntheme: dark", "scratch ReAdd lost the expression or static edit")
+    assert(source == "name: {{ .name | quote }}\ntheme: dark", "scratch GetAll lost the expression or static edit")
     local source_pos = vim.api.nvim_win_get_position(view.source_win)
     local target_pos = vim.api.nvim_win_get_position(view.target_win)
     assert(source_pos[1] < target_pos[1] and source_pos[2] == target_pos[2], "diff is not horizontal")
@@ -146,7 +146,7 @@ local ok, result = xpcall(function()
       assert(source:find("{{ .name | quote }}", 1, true), "dynamic expression was lost")
       local quickfix = vim.fn.getqflist({ title = 0, context = 0, items = 0, winid = 0 })
       assert(
-        quickfix.title == "Vimoi re-add" and quickfix.context.source == source_buf and #quickfix.items == 1,
+        quickfix.title == "Vimoi diff" and quickfix.context.source == source_buf and #quickfix.items == 1,
         "unresolved dynamic edit was not listed in quickfix"
       )
       assert(quickfix.winid ~= 0, "unresolved quickfix list is not open")

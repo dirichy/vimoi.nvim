@@ -9,7 +9,7 @@ vim.env.VIMOI_TEST_CONFIG = fixture .. "/empty.toml"
 vim.env.VIMOI_TEST_SOURCE = fixture .. "/source"
 dofile("tests/helpers/setup.lua")({ chezmoi_executable = fixture .. "/chezmoi-wrapper.sh" })
 vim.opt.swapfile = false
-assert(vim.fn.exists(":VimoiReAdd") == 2)
+assert(vim.fn.exists(":VimoiDiffGetAll") == 2)
 
 local source = assert(require("vimoi.core.util").read_file(source_path))
 local trace = assert(run_async(require("vimoi.render.source_map").trace, source))
@@ -33,7 +33,7 @@ vim.fn.getchar = function()
   end, offered)
   return 27
 end
-local summary = assert(require("vimoi.api").readd())
+local summary = assert(require("vimoi.api").get_all())
 vim.fn.getchar = original_getchar
 assert(summary.merged == 2, vim.inspect(summary))
 assert(summary.skipped == 1, vim.inspect(summary))

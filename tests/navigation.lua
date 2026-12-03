@@ -20,7 +20,7 @@ dofile("tests/helpers/setup.lua")({
   diagnostics = { enabled = false },
 })
 assert(vim.fn.maparg("<leader>cs", "n") == "")
-assert(vim.fn.maparg("<leader>ct", "n", false, true).desc == "Switch between chezmoi source and target")
+assert(vim.fn.maparg("<leader>ct", "n") == "")
 assert(rawget(api, "source") == nil and rawget(api, "target") == nil)
 assert(vim.fn.exists(":VimoiSource") == 0 and vim.fn.exists(":VimoiTarget") == 0)
 

@@ -8,15 +8,38 @@ dofile("tests/helpers/setup.lua")({
   chezmoi_executable = wrapper,
   keymaps = {
     diff = "<leader>xd",
-    preview = false,
+    hover = false,
     invalidate_cache = "",
-    readd = "<leader>xa",
+    preview = "<leader>xa",
+    files = "<leader>xf",
+    toggle = "<leader>xt",
+    cancel_command = "<leader>xx",
     goto_file = "gF",
     goto_file_line = "gL",
     diff_get = "gD",
     diff_put = false,
+    diff_get_all = "gO",
+    diff_put_all = false,
   },
 })
+local api = require("vimoi.api")
+for lhs, name in pairs({
+  ["<leader>xd"] = "diff",
+  ["<leader>xa"] = "preview",
+  ["<leader>xf"] = "files",
+  ["<leader>xt"] = "toggle",
+  ["<leader>xx"] = "cancel_command",
+}) do
+  local mapping = vim.fn.maparg(lhs, "n", false, true)
+  assert(mapping.buffer == 0 and mapping.desc, name .. " entry mapping is not global")
+  local original, called = api[name], false
+  api[name] = function()
+    called = true
+  end
+  mapping.callback()
+  api[name] = original
+  assert(called, name .. " mapping dispatched to the wrong API")
+end
 local custom_buf = vim.api.nvim_create_buf(false, true)
 vim.api.nvim_win_set_buf(0, custom_buf)
 vim.bo[custom_buf].filetype = "gotmpl"
@@ -38,10 +61,12 @@ local sessions = require("vimoi.compare")
 local session = assert(view_for_buffer(vim.fn.bufnr(source)))
 for _, win in ipairs({ session.source_win, session.target_win }) do
   vim.api.nvim_set_current_win(win)
-  assert(vim.fn.maparg("<leader>xa", "n", false, true).desc == "Re-add target changes to chezmoi source")
+  assert(vim.fn.maparg("<leader>xa", "n", false, true).desc == "Preview chezmoi template")
   assert(vim.fn.maparg("<leader>ca", "n") == "")
   local expected = require("vimoi.api").get_hunk
   assert(vim.fn.maparg("gD", "n", false, true).callback == expected)
+  assert(vim.fn.maparg("gO", "n", false, true).callback == api.get_all)
+  assert(vim.fn.maparg("dO", "n") == "" and vim.fn.maparg("dP", "n") == "")
   assert(vim.fn.maparg("do", "n") == "" and vim.fn.maparg("dp", "n") == "")
 end
 assert(vim.fn.maparg("dp", "n") == "", "disabled diff_put was installed")

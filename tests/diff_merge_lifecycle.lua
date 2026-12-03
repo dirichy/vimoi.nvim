@@ -87,7 +87,7 @@ for _, change in ipairs({ "none", "cancel", "source", "target", "context", "clos
   util.set_buffer_text(session.source_buf, '{{ print "before" }}\n')
   hold = true
   local before = #requests
-  api.readd()
+  api.get_all()
   assert(waiting())
   assert(vim.wait(2000, function()
     return #requests == before + 1
@@ -139,7 +139,7 @@ for _, cancel in ipairs({ false, true }) do
   util.set_buffer_text(session.source_buf, 'value={{ "C" }}\n')
   hold = true
   local before = #requests
-  api.readd()
+  api.get_all()
   assert(waiting())
   assert(vim.wait(1000, function()
     return #requests == before + 1
@@ -158,7 +158,7 @@ local slow = [[{{ output "sh" "-c" "sleep 0.25; printf A" }}]]
 local session = open(slow .. "\nold\n", "A\n{{ literal }}\n")
 hold = true
 local before = #requests
-local result = api.readd()
+local result = api.get_all()
 assert(result and result.merged == 1)
 assert(#requests == before and not waiting(), "static merge started a renderer")
 assert(assert(require("vimoi.render").snapshot(session.source_buf)).output == "A\n{{ literal }}\n")
@@ -175,7 +175,7 @@ timer:start(
     beats = beats + 1
   end)
 )
-api.readd()
+api.get_all()
 assert(waiting())
 assert(vim.wait(5000, function()
   return not waiting()

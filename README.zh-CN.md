@@ -38,7 +38,7 @@ lazy.nvim：
 ```
 
 其他插件管理器安装后调用 `require("vimoi").setup()`。
-先设置 `vim.g.mapleader`；安装完成后执行 `:checkhealth vimoi`。
+安装完成后执行 `:checkhealth vimoi`。
 
 默认配置即可使用，按需修改选项，例如在 lazy.nvim 的 `opts` 中设置：
 
@@ -46,7 +46,7 @@ lazy.nvim：
 opts = {
   chezmoi_source_dir = "~/dotfiles", -- 使用自定义 source 目录时填写
   split = "horizontal", -- 上下分屏
-  keymaps = { readd = false }, -- 关闭默认 ReAdd 映射
+  keymaps = { goto_file = false }, -- 关闭模板 gf 跳转
 }
 ```
 
@@ -67,16 +67,36 @@ chezmoi，也不为建立监听而扫描 source；首次执行 chezmoi 命令
 
 ## 使用
 
-打开受 chezmoi 管理的 source 或 target，使用以下命令和默认快捷键：
+打开受 chezmoi 管理的 source 或 target，使用以下命令：
 
-| 命令 | 快捷键 | 用途 |
-| --- | --- | --- |
-| `:VimoiFiles` | `<leader>cf` | 选择受管理文件并打开 source |
-| `:VimoiToggle` | `<leader>ct` | 切换 source / target，保留未保存修改 |
-| `:VimoiPreview` | `<leader>cp` | 实时预览当前模板，无须保存 |
-| `:VimoiDiff` | `<leader>cd` | 比较模板渲染结果与真实 target |
-| `:VimoiReAdd` | `<leader>ca` | 将 target 修改批量写回 source |
-| `:VimoiCancel` | `<leader>cx` | 取消耗时任务 |
+| 命令 | 用途 |
+| --- | --- |
+| `:VimoiFiles` | 选择受管理文件并打开 source |
+| `:VimoiToggle` | 切换 source / target，保留未保存修改 |
+| `:VimoiPreview` | 实时预览当前模板，无须保存 |
+| `:VimoiDiff` | 比较模板渲染结果与真实 target |
+| `:VimoiDiffPutAll` / `:VimoiDiffGetAll` | 在当前 diff 中传递全部差异 |
+| `:VimoiCancel` | 取消耗时任务 |
+
+全局入口默认不映射。若需要快捷键，在 setup 前设置 `vim.g.mapleader`，
+并在 `opts.keymaps` 中按需配置，例如：
+
+```lua
+opts = {
+  keymaps = {
+    diff = "<leader>cd",
+    preview = "<leader>cp",
+    toggle = "<leader>ct",
+    files = "<leader>cf",
+    invalidate_cache = "<leader>cr",
+    cancel_command = "<leader>cx",
+  },
+}
+```
+
+`gf` / `gF` 仍在模板和 symlink source 中自动映射，`do` / `dp` 及折叠键
+仍在 diff 视图中自动映射。设置 `keymaps = false` 可关闭全部映射；
+各项配置见 `:help vimoi-setup`。
 
 `:VimoiFiles` 通过 `vim.ui.select` 列出受管理的文件和 symlink，复用你已有的 picker UI。
 默认按 target 路径搜索，例如 `.config/nvim/init.lua`，选择后编辑对应 source，
@@ -101,7 +121,10 @@ ignore 规则；查询耗时较长时可用 `:VimoiCancel` 取消。
 使用插件的 `do` / `dp` 映射或 `:VimoiDiffGet` / `:VimoiDiffPut`；
 直接使用原生 `:diffget` / `:diffput` 会复制模板源码。普通文件的 `do` / `dp` 保持原生行为。
 
-`:VimoiReAdd` 批量写回可确定的静态修改并保留表达式。re-add、`do` / `dp` 与 host
+`:VimoiDiffPutAll` / `:VimoiDiffGetAll` 按当前窗口批量 put/get，方向与 `dp` / `do` 一致。
+模板 diff 中默认使用 `dP` / `dO`，可通过 `keymaps.diff_put_all` / `diff_get_all` 修改或关闭。
+在 source 中 GetAll 或 target 中 PutAll，将可确定的静态修改写回模板并保留表达式。
+仅用于已有 diff，不接受路径、不自动打开 diff 或切换预览。批量写回、`do` / `dp` 与 host
 格式化共用同一合并核心，支持相同的三种 `mode`：
 
 | `mode` | 行为 |
@@ -110,7 +133,7 @@ ignore 规则；查询耗时较长时可用 `:VimoiCancel` 取消。
 | `"interactive"` | choice 立即询问，写回接受的修改，其余项打开并聚焦 quickfix。 |
 | `"partial"` | 仅应用无歧义修改，通过通知报告跳过项；不询问、不打开 quickfix。 |
 
-re-add 和单 hunk 操作默认 `"interactive"`，host 格式化默认 `"atomic"`。一个 hunk
+批量写回 和单 hunk 操作默认 `"interactive"`，host 格式化默认 `"atomic"`。一个 hunk
 可以拆成多个 edit，因此 `dp` 也可以部分成功。每次询问前先定位 target hunk 并展开折叠。
 居中浮窗复用 source buffer，顶部固定显示提示和待插入内容。
 source 落点用醒目的 inline 标签（`a`、`s`、`d` 等）标出，按对应
@@ -122,18 +145,17 @@ quickfix 中回车跳转，`:cnext` / `:cprev` 逐项查看；位置考虑了本
 
 ```lua
 require("vimoi").setup({
-  readd = { mode = "interactive" },
   format = { mode = "atomic" },
 })
 local api = require("vimoi.api")
-api.readd(nil, { mode = "partial" }) -- 第一个参数仍是可选的 source/target 路径
+api.get_all({ mode = "partial" }) -- 在已有 diff 的 source 窗口调用
 api.put_hunk({ mode = "atomic" })
 api.get_hunk({ mode = "partial" })
 api.format({ mode = "interactive" })
 ```
 
-普通文本 re-add 复制 target 的全部当前内容（包括未保存修改）替换 source；三种模式结果
-相同，可用 `u` 撤销。
+普通文件的 PutAll/GetAll 沿用原生 `:%diffput` / `:%diffget`，复制另一侧当前文本，
+包括未保存修改；需要两个 diff buffer，可用 `u` 撤销。
 
 **写回只修改 buffer，不自动保存或 apply。** 检查结果后用 `:write` 保存，
 再用 `chezmoi apply` 部署。
@@ -206,7 +228,7 @@ require("vimoi").setup({
 模板及 symlink source 中的 `gf` 支持 include、共享模板、glob 和 symlink 路径；
 `gF` 还支持 `path:line[:column]`。多个匹配通过 picker 选择，有本地 source 的 target 优先打开 source。
 source/target 跳转按文件名解析，不下载 externals，也不执行 ignore 规则。
-修改配置或文件属性后，如果已有映射过时，可按 `<leader>cr` 手动刷新。
+修改配置或文件属性后，如果已有映射过时，可调用 `require("vimoi.api").invalidate_cache()` 手动刷新。
 模板控制块的 `%` 匹配可通过 [vim-matchup 整合](#vim-matchup) 启用。
 路径规则见 `:help vimoi-navigation`。
 
@@ -217,14 +239,14 @@ source/target 跳转按文件名解析，不下载 externals，也不执行 igno
 ## 取消任务与刷新
 
 后台任务持续 1000ms 后显示进度。静态文本修改会立即复用缓存的骨架恢复；模板结构或渲染上下文变化时使用 500ms 防抖。
-进度显示前也可用 `:VimoiCancel` 或 `<leader>cx` 取消任务。
+进度显示前也可用 `:VimoiCancel` 取消任务。
 聚焦的等待浮窗中也可按 `q`、`Esc` 或 `Ctrl-C`。取消待处理的写回后不会继续修改文件。
 
 ![取消真实的耗时渲染后继续编辑并重新预览](https://github.com/dirichy/vimoi.nvim/releases/download/demos/cancel.gif)
 
 [任务取消实录（MP4）](https://github.com/dirichy/vimoi.nvim/releases/download/demos/cancel.mp4)
 
-data、配置和已发现的共享模板变化后自动刷新。若结果未更新，按 `<leader>cr` 手动刷新。
+data、配置和已发现的共享模板变化后自动刷新。若结果未更新，调用 `require("vimoi.api").invalidate_cache()` 手动刷新。
 模板执行可能调用密码助手，等待期间可以取消，没有默认超时。
 
 ![修改共享模板和配置数据后刷新已有预览](https://github.com/dirichy/vimoi.nvim/releases/download/demos/dependencies.gif)
@@ -235,7 +257,8 @@ data、配置和已发现的共享模板变化后自动刷新。若结果未更�
 
 在模板静态文本上调用 `require("vimoi.api").hover()`，显示已绑定到渲染 output 的宿主
 LSP 文档。照常启用宿主服务器，需要当前渲染结果。`border`、`silent` 等浮窗选项
-沿用 Neovim hover；不设置默认按键。共用 `K` 的示例：
+沿用 Neovim hover。模板 source 默认映射 `K`，保留已有用户映射和自定义 `keywordprg`；
+可设置 `keymaps.hover = false` 关闭。若需自定义跨文件类型的 `K`：
 
 ```lua
 vim.keymap.set("n", "K", function()
@@ -407,10 +430,10 @@ vim.g.matchup_treesitter_enabled = true
 ## Lua API
 
 `require("vimoi.api").diff_buffers(source_buf, target_buf, { filetype = "yaml" })`
-可比较两个已加载的 buffer，包括无名和 scratch buffer，支持相同的 hunk 操作和 ReAdd。
+可比较两个已加载的 buffer，包括无名和 scratch buffer，支持相同的 hunk 操作和 GetAll。
 全部 API 见 `:help vimoi-api`。
 
-![两个未命名 scratch buffer 的上下分屏、hunk 写回、撤销和 ReAdd](https://github.com/dirichy/vimoi.nvim/releases/download/demos/buffers.gif)
+![两个未命名 scratch buffer 的上下分屏、hunk 写回、撤销和 GetAll](https://github.com/dirichy/vimoi.nvim/releases/download/demos/buffers.gif)
 
 [Buffer API 与上下分屏实录（MP4）](https://github.com/dirichy/vimoi.nvim/releases/download/demos/buffers.mp4)
 
@@ -421,14 +444,14 @@ vim.g.matchup_treesitter_enabled = true
 
 | 功能 | vimoi.nvim | chezmoi-template.nvim |
 | --- | --- | --- |
-| 比较与写回 | 模板感知的原生 diff、双向 hunk、静态 ReAdd | 预览中标出相对已部署文件的差异 |
+| 比较与写回 | 模板感知的原生 diff、双向 hunk、批量 PutAll/GetAll | 预览中标出相对已部署文件的差异 |
 | 宿主高亮 | 默认映射渲染结果，也可 injection | Tree-sitter injection |
 | 诊断 | 编辑时模板检查，以及 LSP / nvim-lint 宿主检查 | 保存时模板执行检查 |
 | 补全 | 函数、data 字段、局部变量、路径和块片段；可选 data 值说明与过滤 | 函数、data 字段与值说明、敏感字段遮盖、块片段 |
 | 模板格式化 | 行首标签缩进，保留输出文本 | Conform 宿主格式化及指令缩进 |
 | 目标图标、透明加密 | 未提供 | mini.icons、可选加解密 |
 | 文件选择与部署 | 受管理文件选择、source / target 切换，部署使用 CLI | 多种文件 picker、apply 命令，默认保存后 apply |
-| 默认键位 | 全局快捷键，可关闭 | 可选的 source buffer 局部键位 |
+| 默认键位 | buffer 跳转与 diff 操作；全局入口按需配置 | 可选的 source buffer 局部键位 |
 | Neovim 要求 | 0.11+ | 0.10+ |
 
 需要格式化、加密和部署配套时，可以考虑它；需要比较渲染结果并将实际文件的静态修改带回模板时，vimoi 更侧重这一流程。
@@ -439,7 +462,6 @@ vim.g.matchup_treesitter_enabled = true
 - 动态、重复输出及 `define` 正文中的修改通常需要手动编辑 source。
 - 不支持自定义模板分隔符，或在 `chezmoi cat` 与 `apply` 下产生不同结果的模板。
 - source 模板和渲染结果须为合法 UTF-8 文本。
-- 加密文件、symlink 和脚本 source 不支持普通文本 ReAdd。
 - 不提供图标、文件浏览或 apply 命令，部署继续使用 chezmoi CLI。
 - 不提供 chezmoi 加密 source 的透明编辑。若只需保护仓库内容，更推荐 [git-crypt](https://github.com/AGWA/git-crypt)：解锁后的模板可直接编辑，本地工作区以明文落盘。参见 [chezmoi 透明加密说明](https://www.chezmoi.io/user-guide/encryption/transparent/)。
 

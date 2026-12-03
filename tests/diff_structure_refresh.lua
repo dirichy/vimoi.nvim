@@ -44,7 +44,7 @@ assert(
 source_map.trace_async = trace_async
 
 local summary = assert(vim.api.nvim_buf_call(target_buf, function()
-  return require("vimoi.api").readd()
+  return require("vimoi.api").get_all()
 end))
 assert(summary.merged == 0 and summary.skipped == 0, vim.inspect(summary))
 assert(vim.api.nvim_win_call(source_win, function()

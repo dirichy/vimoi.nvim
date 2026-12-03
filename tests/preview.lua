@@ -66,7 +66,7 @@ assert(
   "preview must not compare template tags as differences"
 )
 assert(not pcall(vim.api.nvim_buf_set_lines, output_buf, 0, 1, false, { "cannot edit" }))
-assert(api.put_hunk() == nil and api.readd() == nil)
+assert(api.put_hunk() == nil and api.get_all() == nil)
 assert(util.buffer_text(source_buf) == unsaved and util.read_file(source) == original)
 assert(vim.bo[source_buf].modified, "preview cleared the source's unsaved changes")
 assert(

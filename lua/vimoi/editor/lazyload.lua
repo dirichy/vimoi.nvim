@@ -28,6 +28,25 @@ M.setup = require("vimoi.core.util").once(function()
       require("vimoi.render")
     end
     attach_goto_keymaps(buf)
+    local hover = config.keymaps.hover
+    if hover and hover ~= "" then
+      vim.api.nvim_buf_call(buf, function()
+        local keywordprg = vim.api.nvim_get_option_info2("keywordprg", { buf = buf })
+        -- Like native LSP defaults: preserve user mappings and custom keywordprg.
+        local default_keywordprg = vim.bo[buf].keywordprg == ""
+        for _, script in ipairs(vim.fn.getscriptinfo()) do
+          if script.sid == keywordprg.last_set_sid and vim.startswith(script.name, vim.fn.expand("$VIMRUNTIME")) then
+            default_keywordprg = true
+            break
+          end
+        end
+        if vim.fn.maparg(hover, "n") == "" and (hover ~= "K" or default_keywordprg) then
+          vim.keymap.set("n", hover, function()
+            require("vimoi.api").hover()
+          end, { buffer = buf, desc = "Host documentation or rendered tag preview" })
+        end
+      end)
+    end
     -- Syntax handlers may run later in this FileType event.
     vim.schedule(function()
       if

@@ -73,7 +73,7 @@ vim.fn.getchar = function()
   assert(util.buffer_text(source) == source_text, "choice preview modified source")
   return 27
 end
-local result = assert(require("vimoi.api").readd())
+local result = assert(require("vimoi.api").put_all())
 assert(result.merged == 0 and result.skipped == 2)
 for _, win in ipairs(choice_windows) do
   assert(not api.nvim_win_is_valid(win), "choice window leaked")

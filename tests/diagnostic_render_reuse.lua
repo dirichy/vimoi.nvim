@@ -91,7 +91,7 @@ for _, buf in ipairs(vim.api.nvim_list_bufs()) do
 end
 session = open("D", "30")
 assert(#jobs == 4)
-api.readd()
+api.get_all()
 assert(waiting() and vim.bo.filetype == "vimoi-progress")
 vim.fn.maparg("q", "n", false, true).callback()
 wait_for(function()

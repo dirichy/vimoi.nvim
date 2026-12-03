@@ -18,7 +18,7 @@ Type "dozR"
 Sleep 1200ms
 Type "uzR"
 Sleep 1200ms
-Type ":VimoiReAdd"
+Type ":VimoiDiffGetAll"
 Enter
 Type "zR"
 Sleep 1200ms
