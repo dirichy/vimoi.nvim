@@ -57,11 +57,11 @@ config[4] = 'config_value = "after replacement"'
 vim.fn.writefile(config, config_path)
 await_data("config_value", "after replacement")
 
--- Manual invalidation also discovers data in previously unobserved directories.
+-- The refresh command also discovers data in previously unobserved directories.
 local new_dir = source_root .. "/new/nested"
 vim.fn.mkdir(new_dir, "p")
 vim.fn.writefile({ "later_value = 1" }, new_dir .. "/.chezmoidata.toml")
-api.invalidate_cache()
+vim.cmd.VimoiRefresh()
 assert(run_async(cli.data).later_value == 1)
 vim.fn.writefile({ "later_value = 2" }, new_dir .. "/.chezmoidata.toml")
 await_data("later_value", 2)
@@ -107,7 +107,7 @@ await_template("recreated\n")
 local later_templates = source_root .. "/.chezmoitemplates/later/deep"
 vim.fn.mkdir(later_templates, "p")
 vim.fn.writefile({ "later one" }, later_templates .. "/value")
-api.invalidate_cache("templates")
+api.refresh("templates")
 source = '{{ includeTemplate "later/deep/value" . }}'
 await_template("later one\n")
 vim.fn.writefile({ "later two" }, later_templates .. "/value")

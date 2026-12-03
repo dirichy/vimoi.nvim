@@ -10,18 +10,15 @@ for _, input in ipairs({
   '{"readd":{"mode":"other"}}',
   '{"format":{"mode":"other"}}',
   '{"format":false}',
+  '{"format":{"format_on_save":"yes"}}',
   '{"format":{"buf":1}}',
   '{"format":{"unknown":true}}',
-  '{"format":{"host":{"provider":"conform","async":true}}}',
-
   '{"format":{"gotmpl":"yes"}}',
-  '{"format":{"host":true}}',
-  '{"format":{"host":"conform"}}',
-  '{"format":{"host":{"provider":"other"}}}',
-  '{"format":{"host":{"provider":"lsp","name":true}}}',
-  '{"format":{"host":{"provider":"conform","timeout_ms":0}}}',
-  '{"format":{"host":{"provider":"conform","timeout_ms":1.5}}}',
-  '{"format":{"host":{"provider":"conform","timeout_ms":"1000"}}}',
+  '{"format":{"formatter":true}}',
+  '{"format":{"formatter":"conform"}}',
+  '{"format":{"formatter":{}}}',
+  '{"format":{"host":false}}',
+  '{"format":{"formatter":{"provider":"conform"}}}',
 
   '{"files":false}',
   '{"files":{"path":"absolute"}}',
@@ -80,3 +77,6 @@ plugin.setup({
 })
 assert(vim.fn.exists(":VimoiToggle") == 2, "valid setup could not recover after invalid input")
 print("setup validation: invalid public settings fail before side effects and valid setup can retry")
+
+assert(#vim.api.nvim_get_autocmds({ event = "BufWritePre" }) == 0, "save formatting enabled by default")
+assert(require("vimoi").config.keymaps.format == false)

@@ -1,4 +1,3 @@
----@diagnostic disable: duplicate-set-field -- Controlled provider responses, including failures after mutation.
 dofile("tests/helpers/setup.lua")({ diagnostics = { enabled = false }, render = { validate = false } })
 local util = require("vimoi.core.util")
 local sessions = require("vimoi.render")
@@ -18,80 +17,71 @@ local function fixture()
   local source = "{{if true}}\nlocal x=1\n{{end}}\n"
   util.set_buffer_text(buf, source)
   local state = sessions.update(buf, assert(await(source_map.trace, source)))
-  vim.bo[buf].filetype, vim.bo[state.buf].filetype = "gotmpl", "lua"
+  require("vimoi.editor.highlight").configure_template_buffer(buf, "lua")
   vim.api.nvim_buf_call(buf, function()
     vim.cmd("let &undolevels = &undolevels")
   end)
   return buf, state, source
 end
-local fail, calls = false, 0
-package.loaded.conform = {
-  format = function(opts, callback)
-    calls = calls + 1
-    assert(opts.async == false and opts.bufnr == vim.api.nvim_get_current_buf())
-    assert(opts.formatters == nil and opts.lsp_format == nil, "provider configuration was overridden")
-    local buf = opts.bufnr
-    local text = util.buffer_text(buf):gsub("local x=1", "local x = 1")
-    util.set_buffer_text(buf, text)
-    callback(fail and "formatter failure" or nil)
-  end,
-}
+local failure, calls
+calls = 0
+local function format_host(buf)
+  calls = calls + 1
+  assert(buf == vim.api.nvim_get_current_buf() and vim.bo[buf].filetype == "lua")
+  assert(vim.bo[buf].modifiable and not vim.bo[buf].readonly)
+  util.set_buffer_text(buf, util.buffer_text(buf):gsub("local x=1", "local x = 1"))
+  if failure == "return" then
+    return false, "formatter failure"
+  elseif failure == "throw" then
+    error("formatter failure")
+  end
+  -- No return is success; changes are determined from the buffer text.
+end
 local buf, state, source = fixture()
-assert(api.format({ buf = buf, gotmpl = false, host = { provider = "conform" } }))
+assert(api.format({ buf = buf, gotmpl = false, formatter = format_host }))
 assert(util.buffer_text(buf) == source:gsub("local x=1", "local x = 1"))
 settle(buf, state)
-assert(api.format({ buf = buf, gotmpl = false, host = { provider = "conform" } }) == false)
-assert(not pcall(api.format, function() end), "public API still accepts arbitrary callbacks")
-assert(not pcall(api.format, { host = { provider = "other" } }))
+assert(api.format({ buf = buf, gotmpl = false, formatter = format_host }) == false)
+settle(buf, state)
 -- Host first, then tags; one undo restores the complete combined result.
 buf, state, source = fixture()
-assert(api.format({ buf = buf, host = { provider = "conform" } }))
+assert(api.format({ buf = buf, formatter = format_host }))
 assert(util.buffer_text(buf) == "{{ if true}}\nlocal x = 1\n{{ end}}\n")
 vim.api.nvim_buf_call(buf, function()
   vim.cmd.undo()
 end)
 assert(util.buffer_text(buf) == source, "combined formatting did not share an undo step")
--- Host failure must not proceed with tag formatting.
-buf, state, source = fixture()
-fail = true
-assert(api.format({ buf = buf, host = { provider = "conform" } }) == nil)
-settle(buf, state)
-assert(util.buffer_text(buf) == source and util.buffer_text(state.buf) == assert(sessions.snapshot(buf)).output)
-fail = false
+-- Both failure forms discard draft edits and stop tag formatting.
+for _, kind in ipairs({ "return", "throw" }) do
+  buf, state, source = fixture()
+  failure = kind
+  assert(api.format({ buf = buf, formatter = format_host }) == nil)
+  settle(buf, state)
+  assert(util.buffer_text(buf) == source and util.buffer_text(state.buf) == assert(sessions.snapshot(buf)).output)
+  assert(vim.bo[state.buf].readonly and not vim.bo[state.buf].modifiable and not state.editing)
+end
+failure = nil
 local before_calls = calls
 assert(api.format({ buf = buf }))
 assert(calls == before_calls and util.buffer_text(buf) == "{{ if true}}\nlocal x=1\n{{ end}}\n")
-assert(api.format({ buf = buf, gotmpl = false, host = false }) == false)
+assert(api.format({ buf = buf, gotmpl = false, formatter = false }) == false)
+-- true is also success, not a claim that edits occurred.
 buf, state, source = fixture()
-assert(api.format({ buf = buf, gotmpl = false, host = { provider = "conform" } }))
+assert(api.format({
+  buf = buf,
+  gotmpl = false,
+  formatter = function(output)
+    format_host(output)
+    return true
+  end,
+}))
 assert(util.buffer_text(buf) == source:gsub("local x=1", "local x = 1"))
 settle(buf, state)
--- LSP failures are returned to the re-add transaction, rather than only notified.
-local clients = vim.lsp.get_clients
-local response = { err = { message = "server failure" } }
-vim.lsp.get_clients = function(opts)
-  assert(opts.bufnr == state.buf and opts.name == "chosen" and opts.method == "textDocument/formatting")
-  return {
-    {
-      offset_encoding = "utf-16",
-      request_sync = function(_, method, params, timeout, output)
-        assert(method == "textDocument/formatting" and timeout == 1234 and output == state.buf)
-        assert(params.textDocument.uri == vim.uri_from_bufnr(output))
-        return response, response == nil and "timeout" or nil
-      end,
-    },
-  }
-end
-local opts = { buf = buf, gotmpl = false, host = { provider = "lsp", name = "chosen", timeout_ms = 1234 } }
-local before = util.buffer_text(buf)
-assert(api.format(opts) == nil and util.buffer_text(buf) == before)
-settle(buf, state)
-response = nil
-assert(api.format(opts) == nil and util.buffer_text(buf) == before)
-settle(buf, state)
-response = { result = {} }
-assert(api.format(opts) == false)
-vim.lsp.get_clients = clients
-print(
-  "Formatting API: restricted providers, defaults, composition, one undo, provider errors and host-failure short circuit verified"
-)
+assert(api.format({
+  buf = buf,
+  gotmpl = false,
+  formatter = function()
+    return true
+  end,
+}) == false)
+print("Host formatter callback: output context, no-op, composition, undo and failure recovery verified")

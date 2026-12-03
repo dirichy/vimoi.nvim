@@ -31,7 +31,9 @@ assert(
 assert(require("vimoi.api").format({
   buf = buf,
   gotmpl = false,
-  host = { provider = "lsp", name = "vimoi-test-lua", timeout_ms = 10000 },
+  formatter = function(output)
+    vim.lsp.buf.format({ bufnr = output, async = false, name = "vimoi-test-lua", timeout_ms = 10000 })
+  end,
 }))
 assert(util.buffer_text(buf) == 'local x = 1\n{{ "-- generated" }}\n')
 assert(

@@ -75,10 +75,16 @@ setup 只初始化本地状态，不运行 chezmoi，也不为监听而遍历 so
         validate = true,
         debounce = 500,
       },
-      format = { gotmpl = true, host = false, mode = "atomic" },
+      format = {
+        gotmpl = true,
+        formatter = false,
+        mode = "atomic",
+        format_on_save = false,
+      },
       completion = {
         enabled = true,
         host = true,
+        mask = "hint",
       },
       diagnostics = {
         enabled = true,
@@ -93,8 +99,9 @@ setup 只初始化本地状态，不运行 chezmoi，也不为监听而遍历 so
         preview = false,
         toggle = false,
         files = false,
-        invalidate_cache = false,
+        refresh = false,
         cancel_command = false,
+        format = false,
         hover = "K",
         goto_file = "gf",
         goto_file_line = "gF",
@@ -155,7 +162,7 @@ CLI 还统一缓存最多 32 条模板结构渲染结果，
 `.chezmoiignore` 不影响本地路径索引；不会仅因文件名以 `.chezmoi` 开头就失效。
 模板、data 或配置失效后，会延迟刷新已打开的 diff/preview，包含其他 tab；初次渲染中的
 由 source session 调度重新渲染。刷新不写真实 source/target 文件，其他缓存仍按需重新加载。
-可调用 `require("vimoi.api").invalidate_cache()` 手动清空并
+可调用 `require("vimoi.api").refresh()` 手动清空并
 重新扫描监听范围；监听覆盖范围参见 |vimoi-limitations|。
 source root 和 init 模板/config 的对应关系由 setup 时的固定路径建立，清空缓存时保留。
 
@@ -274,7 +281,7 @@ init 模板使用 --init；已有哨兵限制仍适用。
         preview = "<leader>cp",
         toggle = "<leader>ct",
         files = "<leader>cf",
-        invalidate_cache = "<leader>cr",
+        refresh = "<leader>cr",
         cancel_command = "<leader>cx",
       },
     })
@@ -336,6 +343,12 @@ keymaps = false 关闭所有映射，包括路径跳转和视图映射。
     不兼容变更：移除 VimoiDiffApply 和 apply_hunk()。Put/Get 命令与 Lua API 均按
     当前窗口决定方向；原先在 source 调用 put_hunk() 写回模板的代码应改为 get_hunk()。
 
+                                                            *:VimoiRefresh*
+:VimoiRefresh
+    刷新缓存的 data、模板和路径结果，重新扫描文件监听目录。
+    已打开的视图会延迟刷新。不接受参数；按范围刷新见 |vimoi.api.refresh()|。
+    不自动保存或 apply。
+
                                                             *:VimoiCancel*
 :VimoiCancel
     只有一个运行中的耗时命令时直接取消，多个时通过 picker 选择。无默认映射；
@@ -361,14 +374,15 @@ keymaps = false 关闭所有映射，包括路径跳转和视图映射。
     buffer 只读/不可修改时拒绝操作。不以实验性标签收集器代替语法树。
     始终使用空格，宽度取 buffer 的 shiftwidth（为 0 时取 tabstop）。
     不执行模板、不格式化宿主语言、不自动保存；一次撤销可恢复。
+    普通 buffer 直接调用配置的 formatter；未配置时不做任何事。
     无默认快捷键，不覆盖 = 或 gq。此操作不替代 chezmoi 的表达式校验。
-    Lua：`require("vimoi.api").format({ buf = buf, host = false, gotmpl = true })`。
+    Lua：`require("vimoi.api").format({ buf = buf, formatter = false, gotmpl = true })`。
 
-Conform 宿主 provider                                      *vimoi-conform*
+Conform 集成                                      *vimoi-conform*
 
-setup.format.host = { provider = "conform" }，模板统一调用 api.format。
-Conform 仍负责选择宿主 formatter。旧的模板标签适配器已删除，请从 Conform 配置中移除
-formatters.vimoi 及 gotmpl = { "vimoi" }。参见 |vimoi.api.format()| 和 README 的快捷键示例。
+format.formatter 使用同步函数调用 Conform，并传入收到的 buffer。
+Conform 沿用已有的宿主 filetype formatter 配置。函数签名、示例和共用保存 hook
+见 |vimoi.api.format()|。
 
                                                      *:VimoiDiffPutAll*
 :VimoiDiffPutAll
@@ -460,7 +474,7 @@ source 仍加载时，output 保留供其他视图、高亮和诊断使用；卸
 关闭最后一个使用方会取消等待中的渲染。
 
 已监听的 data/include/config 变化会自动刷新视图；遗漏变化或新增目录时，可调用
-|vimoi.api.invalidate_cache()|，无需重新打开预览。`split = "horizontal"` 改为上下分屏。
+|vimoi.api.refresh()|，无需重新打开预览。`split = "horizontal"` 改为上下分屏。
 session 的 `loading` 表示首次渲染状态，
 `preview_error` 保存过期错误，直到成功刷新；它们属于窗口对，不属于 source buffer。
 
@@ -473,7 +487,8 @@ session 的 `loading` 表示首次渲染状态，
     模板窗口：       do 或 :VimoiDiffGet
 
 插件会把 target hunk 写入 source template，然后刷新剩余 Diff。每个行级 hunk 会拆成
-独立的字节编辑，同一行跨多个静态槽位的修改也能一起应用；整个 hunk 一次提交。
+独立的字节编辑，同一行跨多个静态槽位的修改也能一起应用；接受项一次提交。
+交互和部分模式可只应用 hunk 中的部分修改，三种合并模式见 |vimoi.api.get_all()|。
 控制块边界处的插入会提示用户选择位置；动态、重复或无法确定的编辑仍需手动处理。
 若目标编辑包含字面量 `{{`，写入 source 时会用 Go template 字符串 action 转义；
 其他文本仍保持静态。删除或相邻修改拼出的 `{{` 也会转义。静态合并根据已记录的
@@ -492,6 +507,11 @@ put、get 或 template 静态写回 需要渲染时（首次渲染或 source map
 保留触发时的光标行；等待或选择位置期间，两侧文本或渲染上下文变化都会取消。
 关闭或替换 session 后，旧的选择回调也不能再写入。渲染进程不会
 阻塞编辑器事件循环；取消后不会因本次合并修改两侧 buffer。
+
+落点选择使用居中面板显示 source buffer，以 inline 标签（a、s、d 等）标出候选位置。
+按标签选择，<Esc>/<C-c> 跳过；顶部预览最多四行、每行 80 个字符。
+每次选择前定位 target hunk 并展开折叠。quickfix 列出未解决修改的 source 位置和原因，
+<Enter> 跳转，:cnext / :cprev 逐项查看。
 
 对于普通文件，`do` 和 `dp` 保持 Neovim 原本的含义。
 
@@ -676,6 +696,33 @@ source root。上下文只覆盖根表及 chezmoi 字段，不深拷贝无关数
 字段说明遵循 completion.mask，默认隐藏值。共享模板目录的发现结果由补全和跳转共用，文件
 变化或清空缓存时失效。设置 `completion.enabled = false` 可以关闭 source。
 
+缓存的数据视图先替换运行时字段；补全基于当前受管理 buffer 填入能够确定的上下文，
+不深拷贝无关数据。值说明来自这份处理后的视图。.chezmoi.command、.chezmoi.args、
+.chezmoi.sourceFile 和 .chezmoi.targetFile 等执行时字段显示为 [runtime value]，
+避免展示可能过时的 chezmoi data 快照；其他 .chezmoi 字段仍可预览。
+
+                                                   *vimoi-completion-mask*
+completion.mask 控制值说明，不影响字段名称或类型：
+    "hint"          默认值，遮盖全部值，并附简短的帮助提示。
+    true            遮盖全部值，不附提示。
+    false           展示全部值。
+    function(key)   对完整字段路径返回 true 时遮盖，不附提示。
+
+字段路径不带前导点，如 account.token；列表索引从 1 开始，如 accounts.1.token。
+遮盖父字段也会遮盖其全部后代，包括直接补全后代字段时。被遮盖值统一显示为
+[ masked]，嵌套对象预览同样适用；遮盖不修改缓存数据。
+仅 hint 模式附加 See :help vimoi-completion-mask. 提示。
+预览最多显示 40 个节点、四层容器，每个字符串最多 200 个字符，超出用省略号表示。
+按字段名遮盖只覆盖函数匹配的路径。
+
+在 Vimoi setup 选项中可按需设置： >lua
+    completion = {
+      mask = function(key)
+        return key:lower():match("password") ~= nil or key:lower():match("token") ~= nil
+      end,
+    },
+<
+
 ==============================================================================
 LUA API                                                            *vimoi-api*
 
@@ -795,8 +842,9 @@ source/output 行索引，不再重复计算。regions 按记录的执行顺序�
 require("vimoi").setup({opts})
     把 `{opts}` 与 |vimoi-setup| 中的默认配置合并。
 
-                                    *vimoi.api.invalidate_cache()*
-require("vimoi.api").invalidate_cache({scope})
+                                    *vimoi.api.refresh()*
+require("vimoi.api").refresh({scope})
+    由 invalidate_cache() 更名；keymaps.invalidate_cache 同时改为 keymaps.refresh。
     清空指定范围的缓存并重新扫描文件监听目录。scope 可选：
       "all"       清空路径/data/模板结果（默认）。
       "paths"     只清空 source/target 路径对应关系。
@@ -861,28 +909,58 @@ require("vimoi.api").hover({opts})
     opts 沿用原生 hover 浮窗选项，包括 border、silent；浮窗属于 source，不直接用
     output 范围高亮源码。不修改文本，返回 nil。模板 source 默认将 K 映射到此接口；已有用户映射或自定义
     keywordprg 时保留原生行为。keymaps.hover = false 可关闭，也可配置其他按键。
+    若需自定义跨文件类型的 K： >lua
+
+    vim.keymap.set("n", "K", function()
+      if vim.bo.filetype == "gotmpl" then
+        require("vimoi.api").hover()
+      else
+        vim.lsp.buf.hover()
+      end
+    end, { desc = "Hover Documentation" })
+<
 
                                          *vimoi.api.format()*
 require("vimoi.api").format({opts})
     唯一公开格式化入口；:VimoiFormat 无参数调用它。opts 合并到 setup.format，
-    包括 host 嵌套字段；不修改配置或调用选项。默认 gotmpl = true、host = false、mode = "atomic"。
-    opts.buf 指定 source，省略或为 0 时取当前 buffer。
-    gotmpl：是否整理模板标签。
-    host：false 关闭，或传选项表：
-      provider：启用时必填，只支持 "lsp" / "conform"。
-      name：可选 LSP client 名称，多个 formatter 匹配时必填。
-      timeout_ms：可选正整数，覆盖 provider 的默认超时。 >lua
+    按次传入 formatter 会替换默认函数，不修改配置或调用选项。
+    默认 gotmpl = true、formatter = false、mode = "atomic"。
+    opts.buf 指定模板 source 或普通 buffer，省略或为 0 时取当前 buffer。
+    gotmpl：是否整理模板标签，对普通文件无效。
+    formatter：false 关闭，或同步函数：
+      function(bufnr: integer) -> ok?: boolean, error?: string
+    模板传入可写的宿主渲染 buffer，其他文件传入原 buffer。调用期间它也是当前
+    buffer，已有相应 filetype 和已启用的语言服务。函数同步修改它，不保存文件，
+    不直接修改 source 模板。
+    正常返回 nil 或 true 表示成功；返回 false、非 nil 的第二个结果，或抛错时，
+    报告失败。模板丢弃草稿修改；普通文件保留 formatter 自己的修改与撤销行为，
+    不额外回滚。mode 仅控制模板写回，不影响普通文件。
+    是否产生修改由最终文本决定，不由 ok 决定。
+    必须在返回前完成修改，不支持异步编辑。formatter、client 筛选和超时由函数管理。
+    format.host 更名为 format.formatter；旧的 provider/name/timeout_ms 表不再支持。例如： >lua
 
       require("vimoi").setup({
-        format = { gotmpl = true, host = { provider = "conform" } },
+        format = {
+          formatter = function(bufnr)
+            local err
+            require("conform").format({ bufnr = bufnr, async = false }, function(message)
+              err = message
+            end)
+            return err == nil, err
+          end,
+        },
       })
       require("vimoi.api").format()
-      require("vimoi.api").format({ host = false })
-      require("vimoi.api").format({ gotmpl = false, host = { timeout_ms = 1500 } })
+      require("vimoi.api").format({ formatter = false })
+      require("vimoi.api").format({
+        formatter = function(bufnr)
+          vim.lsp.buf.format({ bufnr = bufnr, async = false })
+        end,
+      })
 <
-    host 需要当前渲染结果；先等待模板检查或打开 preview。Conform 沿用宿主
-    filetype 配置（包括 LSP 策略），LSP 使用已绑定的一个 client。仅同步全文格式化，
-    不支持任意回调或区域选项。mode 与 静态写回 相同：atomic 整组成功或全取消；
+    模板的宿主格式化需要当前渲染结果；先等待模板检查或打开 preview。函数负责格式化渲染文本，
+    Vimoi 负责写回、校验和撤销，不再内置 Conform/LSP provider。
+    mode 与静态写回相同：atomic 整组成功或全取消；
     interactive 逐项选择落点，剩余项聚焦 quickfix；partial 仅接受无歧义修改并通知，
     不询问、不打开 quickfix。部分模式仅保留接受的 source 修改，可能只完成部分格式化。
     无论成功或失败，output 均从当前 source 异步刷新，宿主功能等待新映射后恢复；
@@ -892,11 +970,19 @@ require("vimoi.api").format({opts})
     组合成功共用一次 undo，不保存文件。有修改返回 true，无修改返回 false，
     失败返回 nil 并通知。
 
-    keymap/autocmd 共用用户配置中的固定回调，每次检查 filetype：gotmpl 时
-    require vimoi.api 并调用 format，否则使用原有 formatter。autocmd 使用
-    args.buf，keymap 使用当前 buffer。回调不返回格式化结果，避免成功后自动删除
-    autocmd。按键可用 mode="interactive"，保存前推荐 mode="atomic"。
-    完整示例见 README 的宿主格式化部分；用其替换旧 hook，避免重复注册。
+    api.format 统一处理模板和普通文件，无需判断 filetype。setup 可设置： >lua
+
+    require("vimoi").setup({
+      keymaps = { format = "<leader>F" },
+      format = { format_on_save = true }, -- 与上面的 formatter 配置合并
+    })
+<
+    keymaps.format 是全局普通模式映射，固定使用 interactive 模式。
+    format.format_on_save 在 BufWritePre 中格式化事件 buffer，固定使用 atomic
+    模式，避免保存时询问。两项默认关闭，不受 setup.format.mode 影响。
+    format_on_save 仅用于 setup，不能按次传入 api.format；直接调用 API 或命令
+    仍使用 setup.format.mode。未配置 formatter 时只整理模板标签，普通文件不操作。
+    请关闭已有格式化映射及保存 hook（包括 Conform 的 format_on_save），避免重复执行。
 
                                          *vimoi.api.put_all()*
 require("vimoi.api").put_all({opts})
@@ -979,7 +1065,7 @@ source 模板和渲染结果须为合法 UTF-8 文本，不支持二进制输出
 发现的 data/模板目录和相关父目录，包含 `.chezmoitemplates` 的子目录；不持续跟踪整个
 source 树。新建或移动目录、文件系统
 不支持监听、静默丢事件或环境变量变化时，外部修改可能需要手动调用
-`require("vimoi.api").invalidate_cache()`。部分远程文件系统启动监听成功也不能保证
+`require("vimoi.api").refresh()`。部分远程文件系统启动监听成功也不能保证
 有事件，此时可强制开启 buffer 保存兜底。
 扫描不进入符号链接目录，也不会重新计算 setup 时固定的 source root 和 init 映射。
 结构哨兵缓存也由上述失效机制清除；未发现的 data、其他 include、环境或时变函数变化可能

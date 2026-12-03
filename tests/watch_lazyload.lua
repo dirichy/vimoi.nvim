@@ -49,7 +49,7 @@ assert(
   cli.template_directories(source) ~= directories and scans == 1,
   "invalidation must refresh cached discovery without rescanning watchers"
 )
-require("vimoi.api").invalidate_cache()
+require("vimoi.api").refresh()
 assert(scans == 2 and handles > active_handles, "manual invalidation must still rescan watchers")
 cli.template_directories(source)
 assert(scans == 2, "explicit refresh must count as activation")

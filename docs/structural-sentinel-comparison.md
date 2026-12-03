@@ -48,7 +48,7 @@ buffer，因此没有增量语法缓存，也不计 diff/UI、cat 基线校验�
 后面的“统一静态槽位”小节记录了当前实现。
 所有静态修改统一从结构结果恢复；保留异步进程、120ms debounce 与过期刷新丢弃机制。
 最近一次全文相同直接返回完整 trace，结构历史最多保存 32 个结果。
-`cli.invalidate()`、watcher 和公开 `api.invalidate_cache()` 都会清除渲染缓存；
+`cli.invalidate()`、watcher 和公开 `api.refresh()` 都会清除渲染缓存；
 失效前启动的异步请求不能重新填充新一代缓存。
 
 缓存现已统一由 CLI 管理：`execute_template(..., { cache = true })` 显式启用最多

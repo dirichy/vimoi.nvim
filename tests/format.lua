@@ -5,6 +5,7 @@ local run_async = dofile("tests/helpers/await.lua")
 local cli = require("vimoi.core.cli")
 local buf = vim.api.nvim_create_buf(false, true)
 vim.api.nvim_set_current_buf(buf)
+vim.bo[buf].filetype = "gotmpl"
 vim.bo[buf].shiftwidth = 2
 vim.bo[buf].swapfile = false
 
@@ -258,6 +259,7 @@ require("vimoi.api").register()
 local path = vim.fn.tempname() .. ".tmpl"
 vim.fn.writefile({ "{{if true}}", "{{range (list 1)}}", "{{end}}", "{{end}}" }, path)
 vim.cmd.edit(path)
+vim.bo.filetype = "gotmpl"
 local saved = util.buffer_text(0)
 vim.bo.shiftwidth = 2
 vim.cmd.VimoiFormat()

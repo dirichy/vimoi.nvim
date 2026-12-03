@@ -96,7 +96,12 @@ The available options and their defaults are: >lua
         validate = true,
         debounce = 500,
       },
-      format = { gotmpl = true, host = false, mode = "atomic" },
+      format = {
+        gotmpl = true,
+        formatter = false,
+        mode = "atomic",
+        format_on_save = false,
+      },
       completion = {
         enabled = true,
         host = true,
@@ -115,8 +120,9 @@ The available options and their defaults are: >lua
         preview = false,
         toggle = false,
         files = false,
-        invalidate_cache = false,
+        refresh = false,
         cancel_command = false,
+        format = false,
         hover = "K",
         goto_file = "gf",
         goto_file_line = "gF",
@@ -194,7 +200,7 @@ treated as cache dependencies merely because of their prefix.
 Template/data/config invalidation also schedules refreshes of open diff/preview
 views, including other tabs. Source sessions schedule fresh rendering for loading
 views too. Refresh never writes a real source or target file. Other cached queries
-reload on demand. Call `require("vimoi.api").invalidate_cache()` to clear it manually
+reload on demand. Call `require("vimoi.api").refresh()` to clear it manually
 and rescan the watch list. See |vimoi-limitations| for watch coverage.
 The source root and init-template/config mapping are initialized once by
 `setup()` and retained when the cache is invalidated.
@@ -356,7 +362,7 @@ choose the entries you need, for example: >lua
         preview = "<leader>cp",
         toggle = "<leader>ct",
         files = "<leader>cf",
-        invalidate_cache = "<leader>cr",
+        refresh = "<leader>cr",
         cancel_command = "<leader>cx",
       },
     })
@@ -435,6 +441,12 @@ COMMANDS                                                       *vimoi-commands*
     Put/Get commands and Lua APIs now follow the focused window. Existing
     source-side put_hunk() calls that merged target changes must use get_hunk().
 
+                                                            *:VimoiRefresh*
+:VimoiRefresh
+    Refresh cached data/template/path results and rescan file-watch directories.
+    Open views schedule a refresh. No arguments; use |vimoi.api.refresh()| for
+    a narrower scope. No automatic save or apply.
+
                                                             *:VimoiCancel*
 :VimoiCancel
     Cancel the only running command immediately, or pick one with vim.ui.select
@@ -467,15 +479,15 @@ COMMANDS                                                       *vimoi-commands*
     boundary collector is not used as a fallback.
     Uses spaces with the buffer's shiftwidth (tabstop when zero). Does not execute
     templates, format host text or save files. One undo restores the change.
+    On ordinary buffers, call the configured formatter directly; without one, do nothing.
     No default mapping; = and gq are unchanged. Does not replace chezmoi expression
-    validation. Lua: `require("vimoi.api").format({ buf = buf, host = false, gotmpl = true })`.
+    validation. Lua: `require("vimoi.api").format({ buf = buf, formatter = false, gotmpl = true })`.
 
-Conform host provider                                      *vimoi-conform*
+Conform integration                                       *vimoi-conform*
 
-Set setup.format.host = { provider = "conform" } and call api.format for templates.
-Conform remains responsible for host formatter selection. The old template-only
-adapter was removed: delete formatters.vimoi and the gotmpl = { "vimoi" } entry
-from Conform configuration. See |vimoi.api.format()| and the README keymap example.
+Set format.formatter to a synchronous function calling Conform with the supplied
+buffer. Keep your existing filetype formatter configuration.
+See |vimoi.api.format()| for the function signature, example and shared save hook.
 
                                                      *:VimoiDiffPutAll*
 :VimoiDiffPutAll
@@ -594,7 +606,7 @@ diagnostics while its source is loaded; unloading the source deletes it.
 Closing the last consumer cancels pending rendering.
 
 Watched data/include/config changes refresh open views automatically. Call
-|vimoi.api.invalidate_cache()| when a change or new directory was missed;
+|vimoi.api.refresh()| when a change or new directory was missed;
 there is no need to reopen preview. Set `split = "horizontal"` for stacked windows.
 The session records initial rendering in `loading` and a stale-output error
 in `preview_error`. These belong to that pair of windows, not the source buffer.
@@ -610,8 +622,9 @@ In a template diff session, place the cursor on a changed hunk and use:
 The plugin writes the target hunk into the source template and refreshes the
 remaining diff. Each line hunk is split into independent byte edits, so
 several changes across literal slots on one line can be applied together.
-The complete hunk is applied in one transaction. An insertion at a
-control-block boundary prompts for its intended source position. Dynamic,
+Accepted edits are applied in one transaction; interactive and partial modes
+can apply only part of a hunk. See |vimoi.api.get_all()| for all three merge modes.
+An insertion at a control-block boundary prompts for its intended source position. Dynamic,
 repeated, and otherwise unresolvable edits remain manual.
 Literal `{{` in a target edit is escaped as a Go-template string action in
 the source; surrounding text stays static. Deletions or adjacent edits that
@@ -636,6 +649,13 @@ the line where they were requested. Changes to either buffer or the render conte
 while waiting or choosing a placement also cancel the request. Closing or
 replacing the session invalidates outstanding choices. Rendering does not block
 the editor event loop; cancellation leaves both buffers untouched by the merge.
+
+Choices use a centered panel showing the source buffer, with inline labels
+(a, s, d, ...) at candidate positions. Press a label to choose, or <Esc>/<C-c>
+to skip. The header previews up to four lines, 80 characters per line.
+Before each choice, Vimoi locates the target hunk and opens its folds.
+Quickfix entries show source positions and reasons for unresolved edits;
+<Enter> jumps to one, and :cnext / :cprev move through the list.
 
 For plain files, `do` and `dp` retain their standard Neovim meanings.
 
@@ -1066,8 +1086,9 @@ regions; native diff line projection uses the cached source index.
 require("vimoi").setup({opts})
     Merge `{opts}` with the defaults described in |vimoi-setup|.
 
-                                    *vimoi.api.invalidate_cache()*
-require("vimoi.api").invalidate_cache({scope})
+                                    *vimoi.api.refresh()*
+require("vimoi.api").refresh({scope})
+    Renamed from invalidate_cache(); keymaps.invalidate_cache is now keymaps.refresh.
     Discard selected results and rescan file-watch directories. Optional scope:
       "all"       Clear paths/data/template results (default).
       "paths"     Clear only source/target mappings.
@@ -1149,31 +1170,62 @@ require("vimoi.api").hover({opts})
     belongs to source; no output ranges are applied as source highlights. Does not
     edit text. Returns nil. Template source defaults to K; existing user mappings
     and custom keywordprg are preserved. Set keymaps.hover = false to disable it,
-    or choose another key. See README for a custom K mapping.
+    or choose another key.
+    To customize K across filetypes: >lua
+
+    vim.keymap.set("n", "K", function()
+      if vim.bo.filetype == "gotmpl" then
+        require("vimoi.api").hover()
+      else
+        vim.lsp.buf.hover()
+      end
+    end, { desc = "Hover Documentation" })
+<
 
                                          *vimoi.api.format()*
 require("vimoi.api").format({opts})
     The only public formatting entry point. :VimoiFormat calls it without options.
-    Merge opts into setup.format, including nested host fields. Neither defaults
-    nor call options are mutated. Defaults: gotmpl = true, host = false, mode = "atomic".
-    opts.buf selects source (current buffer when omitted or zero).
-    gotmpl: boolean controlling template tag indentation.
-    host: false to disable, or a table with:
-      provider: "lsp" or "conform" (required when enabling host).
-      name: optional LSP client name; required when several formatters match.
-      timeout_ms: optional positive integer overriding the provider timeout. >lua
+    Merge opts into setup.format without mutating either table. A per-call formatter
+    replaces the configured function. Defaults: gotmpl = true, formatter = false,
+    mode = "atomic". opts.buf selects a template or ordinary buffer (current when omitted/0).
+    gotmpl: boolean controlling template tag indentation; ignored for ordinary files.
+    formatter: false to disable, or a synchronous function:
+      function(bufnr: integer) -> ok?: boolean, error?: string
+    For templates, bufnr is the writable rendered host buffer; for other files it
+    is the original buffer. It is current during the call, with its filetype and
+    enabled language clients. Edit it synchronously in place without saving.
+    Do not edit the source template directly from the formatter.
+    Normal return (nil or true) is success. Return false, a non-nil second result,
+    or raise an error to report failure. Template draft changes are discarded;
+    ordinary files keep the formatter's native edits and undo behavior on failure.
+    mode applies only to template write-back, not to ordinary-file formatting.
+    Whether anything changed is determined from the resulting text, not ok.
+    The function must finish before returning: no async edits. It owns formatter
+    selection, client filters and timeouts. format.host was renamed to
+    format.formatter; the old provider/name/timeout_ms table is not accepted. For example: >lua
 
       require("vimoi").setup({
-        format = { gotmpl = true, host = { provider = "conform" } },
+        format = {
+          formatter = function(bufnr)
+            local err
+            require("conform").format({ bufnr = bufnr, async = false }, function(message)
+              err = message
+            end)
+            return err == nil, err
+          end,
+        },
       })
       require("vimoi.api").format()
-      require("vimoi.api").format({ host = false })
-      require("vimoi.api").format({ gotmpl = false, host = { timeout_ms = 1500 } })
+      require("vimoi.api").format({ formatter = false })
+      require("vimoi.api").format({
+        formatter = function(bufnr)
+          vim.lsp.buf.format({ bufnr = bufnr, async = false })
+        end,
+      })
 <
     Host formatting needs current rendered output; wait for template checks or
-    open preview first. Conform reuses the host filetype configuration, including
-    its LSP policy. LSP uses one attached client. Only synchronous whole-document
-    formatting is supported; arbitrary callbacks and range options are rejected.
+    open preview first. The function formats rendered text; Vimoi handles its
+    write-back, validation and undo. No separate Conform/LSP provider is built in.
     mode uses the same shared merge engine as static write-back and put/get. atomic requires
     the whole host result to map to static source; any rejected edit or unresolved
     choice cancels with one count/reason notification, without a picker or quickfix.
@@ -1190,13 +1242,22 @@ require("vimoi.api").format({opts})
     remain. Successful combined formatting shares one undo step. Files are not
     saved. Return true on changes, false on no changes, nil on failure with notice.
 
-    For shared formatting keymaps/autocmds, define a fixed callback in user
-    configuration. Check filetype on each call: require vimoi.api and call format
-    for gotmpl, otherwise use the existing formatter. Use args.buf for
-    autocmds and the current buffer for keymaps. Use mode="interactive" for keymaps
-    and mode="atomic" for format-on-save to avoid interactive save prompts. Return nothing from the callback
-    to avoid unregistering an autocmd after a successful edit. See the README's
-    Host formatting example. Replace old hooks rather than registering duplicates.
+    api.format handles template and ordinary buffers without filetype checks.
+    Configure the built-in mapping and save hook in setup: >lua
+
+    require("vimoi").setup({
+      keymaps = { format = "<leader>F" },
+      format = { format_on_save = true }, -- merge with the formatter above
+    })
+<
+    keymaps.format is a global normal-mode mapping using interactive mode.
+    format.format_on_save formats the event buffer in BufWritePre using atomic
+    mode to avoid prompts while saving. Both options are disabled by default
+    and override setup.format.mode. format_on_save is setup-only; it cannot be
+    passed to api.format. Direct API/command calls still use setup.format.mode.
+    Without a formatter, only template tags are formatted; ordinary files are
+    unchanged. Disable existing formatting mappings and save hooks, including
+    Conform's format_on_save, to avoid duplicate execution.
 
                                          *vimoi.api.put_all()*
 require("vimoi.api").put_all({opts})
@@ -1299,7 +1360,7 @@ source root, and data/template directories and ignore-file parents discovered
 at first CLI command/shared-template lookup or manual refresh. Subdirectories
 of `.chezmoitemplates` are watched too, but the plugin does not continuously track the entire source tree. Newly created or
 moved directories, failed/silent watches, and environment changes may need
-`require("vimoi.api").invalidate_cache()` for external edits. Successful start
+`require("vimoi.api").refresh()` for external edits. Successful start
 does not guarantee events on remote filesystems; use the forced buffer fallback
 for editor saves if needed. Symlinked directories are not
 traversed. Setup-time source-root and init mappings are not recomputed.

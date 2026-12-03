@@ -8,8 +8,9 @@ dofile("tests/helpers/setup.lua")({
   chezmoi_executable = wrapper,
   keymaps = {
     diff = "<leader>xd",
+    format = "<leader>F",
     hover = false,
-    invalidate_cache = "",
+    refresh = "<leader>xr",
     preview = "<leader>xa",
     files = "<leader>xf",
     toggle = "<leader>xt",
@@ -25,15 +26,20 @@ dofile("tests/helpers/setup.lua")({
 local api = require("vimoi.api")
 for lhs, name in pairs({
   ["<leader>xd"] = "diff",
+  ["<leader>F"] = "format",
   ["<leader>xa"] = "preview",
   ["<leader>xf"] = "files",
   ["<leader>xt"] = "toggle",
   ["<leader>xx"] = "cancel_command",
+  ["<leader>xr"] = "refresh",
 }) do
   local mapping = vim.fn.maparg(lhs, "n", false, true)
   assert(mapping.buffer == 0 and mapping.desc, name .. " entry mapping is not global")
   local original, called = api[name], false
-  api[name] = function()
+  api[name] = function(opts)
+    if name == "format" then
+      assert(opts.mode == "interactive")
+    end
     called = true
   end
   mapping.callback()

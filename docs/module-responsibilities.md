@@ -16,7 +16,7 @@
 
 原 `lua/vimoi/gotmpl/` 同时包含渲染、窗口和写回逻辑，不能整体准确地称为 render。
 内部模块按五个主要职责归组；顶层只保留 `init.lua`、`api.lua`、`blink.lua` 和 `health.lua`
-这些配置、用户操作及 Neovim 集成入口。Conform 作为宿主格式化 provider 接入统一 format。
+这些配置、用户操作及 Neovim 集成入口。宿主格式化通过 format.formatter 同步函数接入统一 format。
 顶层另有实验性 `parser.lua`，只提供
 `collect_template_tags(source)`；它不实现 AST，也不模拟 Tree-sitter 的节点 API。
 
@@ -58,7 +58,7 @@
 
 ## 模板标签格式化
 
-`editor/format.lua` 由 `api.format` / `VimoiFormat` 显式调用，不注册自动格式化或默认键位。
+`editor/format.lua` 负责格式化执行；`api.register` 按配置注册全局 `keymaps.format`（interactive）与 `format.format_on_save` 保存 hook（atomic），两项默认关闭。
 独立解析 gotmpl 语法树；有语法错误或缺少 parser 时拒绝，不使用边界收集器降级。
 按控制节点层级遍历，else/else if/end 属于原控制节点；define/block 正文也可整理。
 对行首只有空白的第一个单行 action 修改缩进，保留尾部文本及同一行后续标签。
@@ -76,7 +76,9 @@ break/continue/template 等子节点则沿语法树继承正文层级。左 trim
 之间插入缩进，因此保留其内部间距；仅带左 trim 的单行注释允许调整外部缩进。`format_text` 对传入
 文本快照返回候选和字节修改，仅借助传入 buffer 计算 tab 显示宽度，不读取其文本
 或修改 buffer。该函数为模块私有，由统一 api.format 的 gotmpl 步骤调用；旧的模板标签
-Conform adapter 已删除。Conform 只作为宿主 provider，沿用 host filetype 的配置。
+Conform adapter 已删除。format.formatter 接收同步函数：模板传入可写渲染 buffer，普通文件直接传入原 buffer。
+正常返回表示成功，false/错误或抛错停止后续步骤；仅模板草稿会在失败时丢弃。
+函数自行调用 Conform、LSP 或其他工具；editor/format.lua 不再选择 provider、client 或超时。
 命令通过共享
 `buffer_edits.apply` 局部更新，保留 extmark 并合成一次撤销。测试独立执行原始和
 格式化后的模板，对照不同条件、空/重复循环、define/block 与 trim 的输出。

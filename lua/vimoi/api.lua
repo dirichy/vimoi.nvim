@@ -13,9 +13,9 @@ function M.hover(opts)
   require("vimoi.editor.hover").hover(opts)
 end
 
----Discard selected cached results and rescan file watches.
+---Refresh cached results and rescan file watches.
 ---@param scope? VimoiCacheScope Defaults to all; data also clears templates.
-function M.invalidate_cache(scope)
+function M.refresh(scope)
   require("vimoi.core.cli").invalidate(scope)
   require("vimoi.core.watch").refresh()
 end
@@ -194,7 +194,7 @@ end
 M.register = require("vimoi.core.util").once(function()
   vim.api.nvim_create_user_command("VimoiFormat", function()
     M.format()
-  end, { desc = "Format template and host text using configured options" })
+  end, { desc = "Format the current buffer, preserving template expressions" })
   vim.api.nvim_create_user_command("VimoiFiles", M.files, { desc = "Pick a managed chezmoi source file" })
   vim.api.nvim_create_user_command("VimoiToggle", function(args)
     M.toggle(args.fargs[1])
@@ -249,23 +249,42 @@ M.register = require("vimoi.core.util").once(function()
     M.get_all()
   end, { desc = "Get all hunks from the other diff window" })
 
+  vim.api.nvim_create_user_command("VimoiRefresh", function()
+    M.refresh()
+  end, { desc = "Refresh chezmoi data, templates and file watches" })
+
   vim.api.nvim_create_user_command("VimoiCancel", M.cancel_command, {
     desc = "Select and cancel a running chezmoi command",
   })
 
-  local keymaps = require("vimoi").config.keymaps
+  local config = require("vimoi").config
+  if config.format.format_on_save then
+    vim.api.nvim_create_autocmd("BufWritePre", {
+      group = vim.api.nvim_create_augroup("vimoi-format", { clear = true }),
+      callback = function(args)
+        M.format({ buf = args.buf, mode = "atomic" })
+      end,
+      desc = "Format before saving",
+    })
+  end
+  local keymaps = config.keymaps
   for name, desc in pairs({
     cancel_command = "Cancel running chezmoi command",
     diff = "Open chezmoi diff",
     preview = "Preview chezmoi template",
     toggle = "Switch between chezmoi source and target",
     files = "Pick a managed chezmoi source file",
-    invalidate_cache = "Clear chezmoi caches and rescan watches",
+    format = "Format current buffer",
+    refresh = "Refresh chezmoi data, templates and file watches",
   }) do
     local lhs = keymaps[name]
     if lhs and lhs ~= "" then
       vim.keymap.set("n", lhs, function()
-        M[name]()
+        if name == "format" then
+          M.format({ mode = "interactive" })
+        else
+          M[name]()
+        end
       end, { desc = desc })
     end
   end

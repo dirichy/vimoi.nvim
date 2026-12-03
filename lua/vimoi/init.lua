@@ -25,7 +25,7 @@ local defaults = {
     validate = true,
     debounce = 500,
   },
-  format = { gotmpl = true, host = false, mode = "atomic" },
+  format = { gotmpl = true, formatter = false, mode = "atomic", format_on_save = false },
   completion = {
     enabled = true,
     host = true,
@@ -44,9 +44,10 @@ local defaults = {
     cancel_command = false,
     diff = false,
     preview = false,
-    invalidate_cache = false,
+    refresh = false,
     toggle = false,
     files = false,
+    format = false,
     hover = "K",
     goto_file = "gf",
     goto_file_line = "gF",
@@ -64,9 +65,10 @@ M.config = vim.deepcopy(defaults)
 ---@field cancel_command? string|false
 ---@field diff? string|false
 ---@field preview? string|false
----@field invalidate_cache? string|false
+---@field refresh? string|false
 ---@field toggle? string|false
 ---@field files? string|false
+---@field format? string|false
 ---@field hover? string|false
 ---@field goto_file? string|false
 ---@field goto_file_line? string|false

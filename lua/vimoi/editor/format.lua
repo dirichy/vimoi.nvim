@@ -126,22 +126,16 @@ local function format_gotmpl(buf)
   return true
 end
 
----@class VimoiHostFormatOptions
----@field provider? "lsp"|"conform" Required when enabling host without a configured provider.
----@field name? string LSP client name, required if several formatting clients match.
----@field timeout_ms? integer Provider timeout; omitted to use its normal default.
+---@alias VimoiFormatter fun(bufnr: integer): boolean?, string?
 
 ---Format the rendered document and merge using the configured mode.
 ---@param buf integer
----@param opts VimoiHostFormatOptions
+---@param formatter VimoiFormatter
+---@param mode VimoiMergeMode
 ---@return boolean? changed
-local function format_host(buf, opts, mode)
+local function format_host(buf, formatter, mode)
   local function report(message)
     util.notify(message, "host format", vim.log.levels.WARN)
-  end
-  if vim.bo[buf].filetype ~= "gotmpl" then
-    report("host formatting requires a gotmpl source buffer")
-    return
   end
   local sessions = require("vimoi.render")
   local trace = sessions.rebuild(buf)
@@ -153,37 +147,8 @@ local function format_host(buf, opts, mode)
   if view and view.source_buf ~= buf then
     view = nil
   end
-  local changed, err, issues, source_edits = sessions.edit_output(buf, assert(sessions.get(buf).map), function(output)
-    if opts.provider == "conform" then
-      local format_error
-      ---@type { format: fun(opts: table, callback: fun(err: string?, changed?: boolean)): boolean }
-      local conform = require("conform")
-      conform.format({ bufnr = output, async = false, timeout_ms = opts.timeout_ms }, function(message)
-        format_error = message
-      end)
-      return format_error == nil, format_error
-    end
-    local clients = vim.lsp.get_clients({ bufnr = output, method = "textDocument/formatting", name = opts.name })
-    if #clients ~= 1 then
-      return false, #clients == 0 and "no attached host LSP formatter" or "multiple host formatters; specify name"
-    end
-    local client = clients[1]
-    local result, request_error = client:request_sync(
-      "textDocument/formatting",
-      vim.lsp.util.make_formatting_params(),
-      opts.timeout_ms or 1000,
-      output
-    )
-    if not result then
-      return false, tostring(request_error)
-    end
-    if result.err then
-      return false, result.err.message
-    end
-    if result.result then
-      vim.lsp.util.apply_text_edits(result.result, output, client.offset_encoding)
-    end
-  end, { mode = mode, view = view })
+  local changed, err, issues, source_edits =
+    sessions.edit_output(buf, assert(sessions.get(buf).map), formatter, { mode = mode, view = view })
   if err then
     report(err)
   elseif issues and #issues > 0 then
@@ -198,10 +163,11 @@ end
 ---@class VimoiFormatConfig
 ---@field gotmpl? boolean Format template tags; defaults to true.
 ---@field mode? VimoiMergeMode Defaults to atomic.
----@field host? VimoiHostFormatOptions|false Host formatting runs first; disabled by default.
+---@field format_on_save? boolean Setup only; format before saving in atomic mode.
+---@field formatter? VimoiFormatter|false Synchronously format rendered or ordinary buffers; disabled by default.
 
 ---@class VimoiFormatOptions: VimoiFormatConfig
----@field buf? integer Source buffer; defaults to the current buffer.
+---@field buf? integer Template source or ordinary buffer; defaults to the current buffer.
 
 ---Shared validation for setup defaults and per-call formatting options.
 ---@param opts VimoiFormatOptions
@@ -209,7 +175,7 @@ function M.validate(opts)
   vim.validate("format", opts, "table")
   for key in pairs(opts) do
     assert(
-      key == "gotmpl" or key == "host" or key == "buf" or key == "mode",
+      key == "gotmpl" or key == "formatter" or key == "format_on_save" or key == "buf" or key == "mode",
       "unknown format option: " .. tostring(key)
     )
   end
@@ -217,23 +183,9 @@ function M.validate(opts)
   if opts.mode ~= nil then
     require("vimoi.merge.apply").validate(opts.mode)
   end
-  if opts.host ~= nil and opts.host ~= false then
-    vim.validate("format.host", opts.host, "table")
-    for key in pairs(opts.host) do
-      assert(key == "provider" or key == "name" or key == "timeout_ms", "unknown format.host option: " .. tostring(key))
-    end
-    assert(
-      opts.host.provider == "lsp" or opts.host.provider == "conform",
-      "format.host.provider must be 'lsp' or 'conform'"
-    )
-    vim.validate("format.host.name", opts.host.name, "string", true)
-    if opts.host.timeout_ms ~= nil then
-      local timeout = opts.host.timeout_ms
-      assert(
-        type(timeout) == "number" and timeout > 0 and timeout == math.floor(timeout),
-        "format.host.timeout_ms must be a positive integer"
-      )
-    end
+  vim.validate("format.format_on_save", opts.format_on_save, "boolean", true)
+  if opts.formatter ~= nil and opts.formatter ~= false then
+    vim.validate("format.formatter", opts.formatter, "function")
   end
   if opts.buf ~= nil then
     assert(
@@ -247,12 +199,32 @@ end
 ---@return boolean? changed
 function M.format(opts)
   vim.validate("opts", opts, "table", true)
+  assert(not opts or opts.format_on_save == nil, "format.format_on_save is only supported in setup")
   local config = vim.tbl_deep_extend("force", require("vimoi").config.format, opts or {})
   M.validate(config)
   local buf = config.buf and config.buf ~= 0 and config.buf or vim.api.nvim_get_current_buf()
+  if vim.bo[buf].filetype ~= "gotmpl" then
+    if not config.formatter then
+      return false
+    end
+    if vim.bo[buf].readonly or not vim.bo[buf].modifiable then
+      util.notify("buffer is not writable", "format", vim.log.levels.ERROR)
+      return
+    end
+    local before = util.buffer_text(buf)
+    local accepted, err
+    local ok, raised = pcall(vim.api.nvim_buf_call, buf, function()
+      accepted, err = config.formatter(buf)
+    end)
+    if not ok or accepted == false or err then
+      util.notify(tostring(ok and (err or "formatting cancelled") or raised), "format", vim.log.levels.WARN)
+      return
+    end
+    return util.buffer_text(buf) ~= before
+  end
   local changed = false
-  if config.host then
-    local host_changed = format_host(buf, config.host, config.mode)
+  if config.formatter then
+    local host_changed = format_host(buf, config.formatter, config.mode)
     if host_changed == nil then
       return
     end

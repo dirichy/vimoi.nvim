@@ -18,7 +18,17 @@ assert(sessions.get(buf).buf == state.buf and vim.bo[state.buf].filetype == "lua
 assert(#vim.api.nvim_list_wins() == 1, "test unexpectedly opened preview")
 local conform = require("conform")
 conform.setup({ formatters_by_ft = { lua = { "stylua" } } })
-assert(require("vimoi.api").format({ buf = buf, gotmpl = false, host = { provider = "conform" } }))
+assert(require("vimoi.api").format({
+  buf = buf,
+  gotmpl = false,
+  formatter = function(output)
+    local err
+    conform.format({ bufnr = output, async = false }, function(message)
+      err = message
+    end)
+    return err == nil, err
+  end,
+}))
 assert(util.buffer_text(buf) == 'local x = 1\n{{ "-- generated" }}\n')
 assert(
   vim.wait(3000, function()

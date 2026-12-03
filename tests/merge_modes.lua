@@ -93,15 +93,12 @@ for _, mode in ipairs({ "atomic", "partial", "interactive" }) do
   end
 end
 
-package.loaded.conform = {
-  format = function(opts, done)
-    util.set_buffer_text(opts.bufnr, target_text)
-    done(nil)
-  end,
-}
+local function format_host(buf)
+  util.set_buffer_text(buf, target_text)
+end
 for _, mode in ipairs({ "atomic", "partial", "interactive" }) do
   fixture(false)
-  local result = actions.format({ buf = source, mode = mode, gotmpl = false, host = { provider = "conform" } })
+  local result = actions.format({ buf = source, mode = mode, gotmpl = false, formatter = format_host })
   assert(state.map == nil)
   settle()
   if mode == "atomic" then
@@ -125,7 +122,7 @@ vim.fn.getchar = function()
   assert(state.editing and util.buffer_text(source) == original)
   return string.byte("a")
 end
-assert(actions.format({ buf = source, mode = "interactive", gotmpl = false, host = { provider = "conform" } }))
+assert(actions.format({ buf = source, mode = "interactive", gotmpl = false, formatter = format_host }))
 assert(state.editing == nil)
 assert(util.buffer_text(source):find("added=true", 1, true))
 settle()
@@ -134,27 +131,26 @@ assert(sessions.is_current(source, state.map) and not vim.bo[state.buf].modifiab
 -- Setup values are defaults; per-call modes override without mutation.
 fixture(false)
 require("vimoi").config.format.mode = "partial"
-assert(not actions.format({ buf = source, mode = "atomic", gotmpl = false, host = { provider = "conform" } }))
+assert(not actions.format({ buf = source, mode = "atomic", gotmpl = false, formatter = format_host }))
 assert(util.buffer_text(source) == original and require("vimoi").config.format.mode == "partial")
 settle()
-assert(actions.format({ buf = source, gotmpl = false, host = { provider = "conform" } }))
+assert(actions.format({ buf = source, gotmpl = false, formatter = format_host }))
 -- Atomic rejection reports once with a count and reason; successful format is quiet.
 fixture(false)
 local notify, messages = vim.notify, {}
 vim.notify = function(message)
   messages[#messages + 1] = message
 end
-assert(not actions.format({ buf = source, mode = "atomic", gotmpl = false, host = { provider = "conform" } }))
+assert(not actions.format({ buf = source, mode = "atomic", gotmpl = false, formatter = format_host }))
 assert(#messages == 1 and messages[1]:find("source unchanged", 1, true), vim.inspect(messages))
 assert(messages[1]:find("2 edits cannot be merged", 1, true), messages[1])
 assert(util.buffer_text(source) == original)
 fixture(false)
 messages = {}
-package.loaded.conform.format = function(opts, done)
-  util.set_buffer_text(opts.bufnr, trace.output:gsub("left=old", "left=new"))
-  done(nil)
+format_host = function(buf)
+  util.set_buffer_text(buf, trace.output:gsub("left=old", "left=new"))
 end
-assert(actions.format({ buf = source, mode = "atomic", gotmpl = false, host = { provider = "conform" } }))
+assert(actions.format({ buf = source, mode = "atomic", gotmpl = false, formatter = format_host }))
 assert(#messages == 0, "successful formatting produced a notification")
 vim.notify = notify
 print("Shared merge modes: re-add, single hunks, formatter drafts, modal choices and configuration overrides verified")

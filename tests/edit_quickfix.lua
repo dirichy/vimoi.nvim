@@ -51,15 +51,12 @@ require("vimoi.editor.highlight").configure_template_buffer(source, "yaml")
 local state = sessions.update(source, assert(await(renderer.trace, original)))
 local output = util.buffer_text(state.buf)
 local reject = true
-package.loaded.conform = {
-  format = function(opts, callback)
-    if reject then
-      util.set_buffer_text(opts.bufnr, output:gsub("alice", "bob"):gsub("42", "43"):gsub("short", "long"))
-    end
-    callback(nil)
-  end,
-}
-assert(actions.format({ buf = source, gotmpl = false, host = { provider = "conform" } }) == nil)
+local function format_host(buf)
+  if reject then
+    util.set_buffer_text(buf, output:gsub("alice", "bob"):gsub("42", "43"):gsub("short", "long"))
+  end
+end
+assert(actions.format({ buf = source, gotmpl = false, formatter = format_host }) == nil)
 assert(
   vim.wait(3000, function()
     return sessions.is_current(source, state.map)
@@ -68,7 +65,7 @@ assert(
 )
 assert(util.buffer_text(source) == original and util.buffer_text(state.buf) == output, "failed format wrote text")
 assert(vim.fn.getqflist({ title = 0 }).title == "Other tool", "atomic format changed quickfix")
-assert(actions.format({ buf = source, gotmpl = false, mode = "interactive", host = { provider = "conform" } }))
+assert(actions.format({ buf = source, gotmpl = false, mode = "interactive", formatter = format_host }))
 assert(util.buffer_text(source) == original:gsub("short", "long"))
 assert(
   vim.wait(3000, function()
@@ -84,7 +81,7 @@ assert(vim.bo.buftype == "quickfix")
 vim.cmd("cc 1")
 assert(api.nvim_get_current_buf() == source and api.nvim_win_get_cursor(0)[1] == 3)
 reject = false
-assert(actions.format({ buf = source, gotmpl = false, mode = "interactive", host = { provider = "conform" } }) == false)
+assert(actions.format({ buf = source, gotmpl = false, mode = "interactive", formatter = format_host }) == false)
 assert(#vim.fn.getqflist() == 0)
 print(
   "Edit quickfix: partial re-add positions, rejected hunks, native navigation, source recovery, ownership and clearing verified"
