@@ -1,0 +1,30 @@
+---Host completion: Lua LSP in templates.
+---@param text string
+---@return string
+local function complete_host(text)
+  return string.lower(text)
+end
+
+{{- if .show_block }}
+{{- if .show_format }}
+local host_value = complete_host("host")
+local format_me = { "format", "host" }
+print(host_value, format_me)
+{{- end }}
+{{- end }}
+
+-- dp puts this edit into target.
+-- do gets a change from target.
+-- Choice preserves template blocks.
+{{ if .show_block }}
+print("Insert inside or after the block")
+{{ end }}
+-- Choose inside or after this block.
+-- Generated text needs its source.
+-- Quickfix explains rejected edits.
+-- Enter jumps to the include.
+-- gf opens the shared template.
+-- Save it to refresh this diff.
+
+{{ includeTemplate "edit_shared.lua" . }}
+print(save_to_refresh_diff)

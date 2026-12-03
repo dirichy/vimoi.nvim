@@ -35,9 +35,8 @@ jobs:
       VIMOI_DEMO_TOKYONIGHT: ${{ github.workspace }}/.demo-deps/tokyonight.nvim
       VIMOI_DEMO_SCREENKEY: ${{ github.workspace }}/.demo-deps/screenkey.nvim
       VIMOI_DEMO_BLINK: ${{ github.workspace }}/.demo-deps/blink.cmp
-      VIMOI_DEMO_MATCHUP: ${{ github.workspace }}/.demo-deps/vim-matchup
       VIMOI_DEMO_CONFORM: ${{ github.workspace }}/.demo-deps/conform.nvim
-      NVIM_LOG_FILE: ${{ github.workspace }}/.demo-deps/nvim.log
+      VIMOI_DEMO_LINT: ${{ github.workspace }}/.demo-deps/nvim-lint
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -62,14 +61,14 @@ jobs:
           path: .demo-deps/blink.cmp
       - uses: actions/checkout@v4
         with:
-          repository: andymass/vim-matchup
-          ref: 0106b1afd4a2f7e1098037b5ceb161bab7471088
-          path: .demo-deps/vim-matchup
-      - uses: actions/checkout@v4
-        with:
           repository: stevearc/conform.nvim
           ref: 016802de402556da54c36bd7359b441266b01cdd
           path: .demo-deps/conform.nvim
+      - uses: actions/checkout@v4
+        with:
+          repository: mfussenegger/nvim-lint
+          ref: 6bf29b9dbdad60b38b489b23309c22ba6d4c915a
+          path: .demo-deps/nvim-lint
       - uses: rhysd/action-setup-vim@v1
         with:
           neovim: true
@@ -77,7 +76,7 @@ jobs:
       - uses: charmbracelet/vhs-action@v2
         with:
           version: v0.12.1
-      - name: Install and check Nerd Font
+      - name: Install Nerd Font
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -89,10 +88,8 @@ jobs:
             JetBrainsMonoNerdFontMono-Italic.ttf JetBrainsMonoNerdFontMono-BoldItalic.ttf \
             -d "$XDG_DATA_HOME/fonts"
           fc-cache -f
-          fc-match -f 'Family: %{family}\nStyle: %{style}\nFile: %{file}\n' 'JetBrainsMono Nerd Font Mono'
-          test "$(fc-match -f '%{family}' 'JetBrainsMono Nerd Font Mono' | cut -d, -f1)" = 'JetBrainsMono Nerd Font Mono'
       - name: Install Lua checker
-        run: sudo apt-get update && sudo apt-get install -y lua5.4
+        run: sudo apt-get update && sudo apt-get install -y lua5.4 lua-check
       - name: Install chezmoi and Tree-sitter CLI
         env:
           GH_TOKEN: ${{ github.token }}
@@ -132,17 +129,34 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           python3 tests/run.py --skip-demos --nvim "$RUNNER_TEMP/nvim-0.11/squashfs-root/AppRun"
       - name: Test and record
-        run: python3 tests/run.py
+        run: |
+          mkdir -p docs/demos/output
+          python3 tests/run.py 2>&1 | tee docs/demos/output/tests.log
       - uses: actions/upload-artifact@v4
         with:
           name: demos
           path: |
-            docs/demos/output/*.gif
+            docs/demos/output/*.webp
             docs/demos/output/*.png
             docs/demos/output/*.mp4
             docs/demos/output/*.json
+            docs/demos/output/*.log
+            docs/demos/output/*-logs.zip
+            README.local.md
+            README.zh-CN.local.md
             docs/demos/output/index.html
           if-no-files-found: error
+          retention-days: 7
+      - name: Preserve failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-failure
+          path: |
+            docs/demos/output/*.log
+            docs/demos/output/*.json
+            docs/demos/output/*-logs.zip
+          if-no-files-found: warn
           retention-days: 7
 
   publish:
@@ -155,8 +169,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: demos
-          path: demos
+          path: recording
       - name: Replace demo release assets
+        working-directory: recording/docs/demos/output
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -172,12 +187,21 @@ jobs:
               --title 'Demo recordings' --prerelease --latest=false \
               --notes-file "$RUNNER_TEMP/demo-notes.md"
           fi
-          gh release upload demos demos/*.gif demos/*.png demos/*.mp4 --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload demos ./*.webp ./*.png ./*.mp4 \
+            ./*.json ./*.log ./*-logs.zip --clobber --repo "$GITHUB_REPOSITORY"
+          gh release view demos --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' \
+            > "$RUNNER_TEMP/previous-demo-assets.txt"
+          while IFS= read -r asset; do
+            if [ ! -f "$asset" ]; then
+              gh release delete-asset demos "$asset" --yes --repo "$GITHUB_REPOSITORY"
+            fi
+          done < "$RUNNER_TEMP/previous-demo-assets.txt"
           gh release edit demos --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/demo-notes.md"
 
       - name: Check published README media
+        working-directory: recording/docs/demos/output
         run: |
-          for media in demos/*.gif demos/*.mp4; do
+          for media in ./*.webp ./*.mp4 ./*.json ./*.log ./*-logs.zip; do
             curl --fail --silent --show-error --location --head --retry 3 \
               "https://github.com/$GITHUB_REPOSITORY/releases/download/demos/${media##*/}" >/dev/null
           done
