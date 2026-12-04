@@ -11,3 +11,4 @@ __pycache__/
 /.dev/
 /docs/demos/output/
 /README*.local.md
+/_site/
