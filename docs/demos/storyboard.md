@@ -64,7 +64,7 @@ target 在块尾多了一行 `print("Pick a label for this insertion")`。从 so
 
 在 quickfix 按 Enter 回到 include，停留约 1 秒后关闭 quickfix。
 
-在 source 上方开一个分屏并执行 `:diffoff`，原 source / target diff 留在画面中。定位 `edit_shared.lua` 文件名，停留约 1 秒，按 `gf` 打开 `.chezmoitemplates/edit_shared.lua`。
+在 source 中定位 `edit_shared.lua` 文件名，停留约 1 秒，按 `gf` 在当前窗口打开 `.chezmoitemplates/edit_shared.lua`，旁边保留 target diff。
 
 落点展示约 1.5 秒，文件内容为：
 
@@ -77,4 +77,4 @@ local save_to_refresh_diff = "before"
 
 强调 include 文件中的保存说明。定位 `before`，停留约 1 秒，改为 `after`，随后执行 `:write`。
 
-共享模板的依赖变化触发主模板重新渲染，最后一处 diff 自动消失，原 diff 两侧全部折起。画面停在已保存的 include 文件约 2.5 秒，合并完成。
+共享模板的依赖变化触发主模板重新渲染，最后一处 diff 自动消失，旁边的 target 全部折起。画面停在已保存的 include 文件约 2.5 秒，合并完成。

@@ -155,13 +155,19 @@ return function(fixture, wrapper, observed)
   )
   -- Checkpoints only capture actual state; final verification asserts what happened.
   _G.vimoi_workflow_checkpoint = function(name)
-    local view
-    for _, candidate in pairs(require("vimoi.compare").by_window) do
-      if candidate.source_buf == source and not candidate.closed then
-        view = candidate
-        break
+    local views = require("vimoi.compare")
+    local view = views.by_tab[api.nvim_get_current_tabpage()]
+    local diff_windows = {}
+    if view then
+      for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+        local buf = api.nvim_win_get_buf(win)
+        if vim.wo[win].diff and (buf == source or buf == view.target_buf) then
+          diff_windows[#diff_windows + 1] = win
+        end
       end
     end
+    local source_win = view and views.window(view, "source")
+    local target_win = view and views.window(view, "target")
     local target = vim.fn.bufnr(fixture.target)
     observed.checkpoints[name] = {
       source = util.buffer_text(source),
@@ -172,14 +178,17 @@ return function(fixture, wrapper, observed)
       include = util.read_file(fixture.include),
       current_file = api.nvim_buf_get_name(0),
       current_buftype = vim.bo.buftype,
+      windows = #api.nvim_tabpage_list_wins(0),
+      source_visible = source_win ~= nil,
+      target_visible = target_win ~= nil,
       note_marks = api.nvim_buf_get_extmarks(0, note_namespace, 0, -1, {}),
       quickfix = vim.fn.getqflist({ title = 0, items = 0, winid = 0 }),
-      all_folded = view and vim.iter({ view.source_win, view.target_win }):all(function(win)
+      all_folded = #diff_windows > 0 and vim.iter(diff_windows):all(function(win)
         return api.nvim_win_call(win, function()
           return vim.fn.foldclosed(1) == 1 and vim.fn.foldclosedend(1) == api.nvim_buf_line_count(0)
         end)
       end),
-      folded = view and api.nvim_win_call(view.source_win, function()
+      folded = source_win and api.nvim_win_call(source_win, function()
         for row = 1, api.nvim_buf_line_count(source) do
           if vim.fn.foldclosed(row) ~= -1 then
             return true

@@ -131,11 +131,6 @@ Sleep 1s
 Type ":cclose"
 Enter
 Sleep 800ms
-Type ":leftabove split"
-Enter
-Type ":diffoff"
-Enter
-Sleep 800ms
 Type "/edit_shared.lua"
 Enter
 Sleep 1s
