@@ -24,7 +24,7 @@
 | --- | --- |
 | `core/` | `cli`、`job`、`watch` 管理 chezmoi 命令、任务与监听；`source` 统一源文件规则；`util`、`buffer_edits` 提供共享工具和局部字节修改 |
 | `render/` | `init` 按 source session 管理 source 级校验、渲染、输出 buffer、防抖、缓存和订阅；`source_map` 管理模板结构、哨兵和位置映射 |
-| `compare/` | `init` 统一打开 diff/preview 并管理窗口生命周期；`diff_hunks` 计算差异块及 source 投射；`native_diff`、`sync_scroll` 处理原生 diff 适配及滚动同步 |
+| `compare/` | `init` 统一打开 diff/preview，保存比较关系并解析当前显示窗口；`diff_hunks` 计算差异块及 source 投射；`native_diff`、`sync_scroll` 处理原生 diff 适配及滚动同步 |
 | `merge/` | `init` 统一显式写回流程；`plan` 负责模板合并规划与转义 |
 | `editor/` | `filetype`、`lazyload` 管理文件类型与加载；`highlight`、`host_highlight`、`diagnostic`、`goto` 管理高亮、诊断和导航；`format` 用 gotmpl 语法树整理行首标签缩进 |
 
@@ -47,7 +47,9 @@
   CLI、render、merge、goto 直接使用规则模块。
 - 原 `view/` 改为按对照功能命名的 `compare/`：preview 对照 source 与渲染结果，
   diff 对照 source 与 target。`compare/diff_hunks.lua` 是视图和合并共用的纯计算，
-  与窗口实现分别维护；diff/preview 继续共用窗口生命周期，不增加转发或协调模块。
+  与窗口实现分别维护。diff 关系按 tab 保存，窗口仅用于显示；preview 仍绑定双窗口。
+  跳转到其他 buffer 不结束已初始化的 diff，窗口关闭先交给原生 closeoff，卸载比较
+  buffer 则释放关系。不维护原生 diff 成员的影子集合；写回使用保存的 source-target。
 - 无法定位的渲染错误直接作为第一行诊断展示，保留原始错误并注明位置不可用。
   重复刷新覆盖同一诊断，成功后自动清除；删除 `reported` 与 `render.report_error()`，
   不再维护通知去重状态。

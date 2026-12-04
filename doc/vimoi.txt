@@ -180,9 +180,12 @@ old
 results. Native diff, folds and merging start after rendering succeeds. Errors
 leave buffers open without a plain template-versus-target diff.
 
-Repeated opens and diff/preview switches reuse the window pair. Other windows
-or tabs can have independent views. Closing or replacing a window stops its
-view; shared buffer edits refresh all views. Target-only edits do not execute
+Repeated opens and diff/preview switches reuse the visible windows. After
+rendering succeeds, switching a diff window to another buffer (for example
+with gf) preserves the comparison. Returning with CTRL-O restores native diff
+and Vimoi mappings. Closing windows follows native 'diffopt' closeoff behavior;
+unloading either compared buffer ends the comparison. Preview still stops
+when either window is closed or replaced. Target-only edits do not execute
 the template again. Merges apply local edits with one undo step per operation.
 Native text undo does not restore 'endofline'. Plain files use native two-file
 diff, including scrollbind, cursorbind, do and dp.
@@ -339,8 +342,8 @@ Other |vimoi-limitations| still apply.
 
 Invoking preview from either side of an active diff/preview uses its source.
 Repeated invocation refreshes and reuses the same pair; switching between diff
-and preview reuses two windows. Closing/replacing either side stops that
-view's
+and preview reuses two windows. Closing/replacing either preview window stops
+that view's
 synchronization. The output remains available to other views, highlighting and
 diagnostics while its source is loaded; unloading the source deletes it.
 Closing the last consumer cancels pending rendering.
@@ -1275,6 +1278,18 @@ files and templates are ordinary text for chezmoi and vimoi. The local working
 tree remains plaintext; unlock it before using these files.
 https://github.com/AGWA/git-crypt
 https://www.chezmoi.io/user-guide/encryption/transparent/
+
+Template diff limitations:
+
+- Use one tab for template diff; simultaneous diffs in multiple tabs are not
+  supported.
+- Use Vimoi mappings or commands for merging. Native :diffget and :diffput
+  copy raw buffer text and bypass template-aware write-back.
+- Do not manually change diff membership with :diffoff, :diffoff!, :diffthis,
+  or :set nodiff. The saved source-target relationship is used for write-back;
+  removing a buffer from native diff does not change that relationship.
+- Keep 'diffopt' hiddenoff disabled so gf can hide a compared buffer without
+  removing it from native diff. Close windows to end the comparison normally.
 
 Rendering and write-back limitations:
 

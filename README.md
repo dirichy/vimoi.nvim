@@ -133,7 +133,7 @@ In templates, [gf / gF](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#vimoi
 
 With [vim-matchup](https://github.com/andymass/vim-matchup), `%` can jump between template control blocks. See [:help vimoi-navigation](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#vimoi-navigation) for configuration.
 
-Saving a shared template or chezmoi configuration automatically refreshes related previews and diffs. To keep a diff open while editing an include, open an extra split before following its path. The [main demo](https://github.com/dirichy/vimoi.nvim/releases/download/demos/workflow.mp4) ends by editing a shared template to eliminate the remaining difference.
+Saving a shared template or chezmoi configuration automatically refreshes related previews and diffs. Follow an include with `gf` in the current window; use `Ctrl-O` to return to the diff. The [main demo](https://github.com/dirichy/vimoi.nvim/releases/download/demos/workflow.mp4) ends by editing a shared template to eliminate the remaining difference.
 
 Use [:VimoiRefresh](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#%3AVimoiRefresh) to refresh data and dependencies manually, or use [:VimoiCancel](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#%3AVimoiCancel) to interrupt a slow chezmoi task.
 
@@ -239,7 +239,7 @@ See [:help vimoi-commands](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#vi
 | Area | Limitation |
 | --- | --- |
 | Template write-back | Dynamic values, repeated output and `define` bodies may need manual edits. |
-| Diff operations | Use Vimoi's mappings or commands. Native `:diffget` / `:diffput` are not template-aware; batch operations require an existing diff. |
+| Diff operations | Use one tab and Vimoi’s merge mappings or commands. Avoid native `:diffget` / `:diffput` and manual `:diffoff`; see [diff limitations](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#vimoi-limitations). |
 | Host-language tools | Work from current rendered output. Completion is limited to static fragments; imports and cross-fragment edits are filtered. nvim-lint requires stdin support. |
 | Tree-sitter | Without a parser, basic preview, diff and write-back use an experimental fallback. Template formatting and block matching require gotmpl. |
 | File support | UTF-8 text and standard template delimiters only. No transparent editing of chezmoi-encrypted source. |

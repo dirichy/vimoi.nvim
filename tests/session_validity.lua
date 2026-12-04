@@ -53,18 +53,20 @@ for _, mode in ipairs({ "diff", "preview" }) do
   end
 end
 
--- A buffer replacement must invalidate the binding even when autocmds are suppressed.
+-- Buffer replacement does not destroy a comparison, including noautocmd.
 for _, side in ipairs({ "source", "target" }) do
   local session = open("diff")
   local replacement = vim.api.nvim_create_buf(false, true)
-  local win = session[side .. "_win"]
+  local win, buf = session[side .. "_win"], session[side .. "_buf"]
   vim.api.nvim_win_call(win, function()
     vim.cmd("noautocmd buffer " .. replacement)
   end)
-  assert(not sessions.is_valid(session))
+  assert(sessions.is_valid(session))
   sessions.refresh_target(session)
-  await(function()
-    return session.closed
-  end)
-  assert(vim.api.nvim_win_get_buf(win) == replacement, "cleanup restored an obsolete buffer")
+  assert(not session.closed and vim.api.nvim_win_get_buf(win) == replacement)
+  assert(not vim.wo[win].diff, "refresh enabled diff in an unrelated buffer")
+  vim.api.nvim_set_current_win(win)
+  vim.cmd.buffer(buf)
+  assert(sessions.current() == session and vim.wo[win].diff)
+  sessions.close(session)
 end

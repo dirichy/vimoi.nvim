@@ -14,9 +14,13 @@ local sessions = require("vimoi.render")
 local function wait_for_render(view)
   return job.wait("Waiting for template rendering…", function(finish, cancel)
     local changed = vim.api.nvim_create_autocmd("User", {
-      pattern = "VimoiViewClosed",
+      pattern = { "VimoiViewClosed", "VimoiViewChanged" },
       callback = function(args)
-        if args.data.source_win ~= view.source_win or args.data.target_win ~= view.target_win then
+        if
+          args.data.tab ~= view.tab
+          or args.data.source_buf ~= view.source_buf
+          or args.data.target_buf ~= view.target_buf
+        then
           return
         end
         cancel(false)
@@ -80,10 +84,12 @@ local function merge(mode, opts, all)
   local target_path = vim.api.nvim_buf_get_name(session.target_buf)
   local source_text = util.buffer_text(session.source_buf)
   local target_text = util.buffer_text(session.target_buf)
+  local display_generation = session.generation
   local context_generation = cli.context_generation
   local function check()
     if
       views.is_valid(session)
+      and session.generation == display_generation
       and vim.api.nvim_buf_get_name(session.source_buf) == source_path
       and vim.api.nvim_buf_get_name(session.target_buf) == target_path
       and cli.context_generation == context_generation

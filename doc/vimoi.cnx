@@ -129,8 +129,10 @@ Session 打开时会在两个 buffer 中禁用 Snacks smooth scroll；共享 buf
 校验也异步执行。等待期间可编辑、切换 tab 或关闭窗口，完成后不会抢回焦点。源文本或
 上下文改变会重试，窗口关闭/替换会丢弃旧结果。完成后才启用原生 diff、折叠和合并。
 错误时保留已打开的 buffer，不退化为普通模板文本 diff。
-重复打开或切换 diff/preview 会复用窗口；不同窗口或 tab 可以拥有独立视图。
-关闭或替换窗口会停止相应视图。修改共享 buffer 会刷新各视图。
+重复打开或切换 diff/preview 会复用可见窗口。渲染完成后，用 gf 等操作在 diff 窗口中
+打开其他 buffer 会保留比较关系；CTRL-O 返回后恢复原生 diff 和 Vimoi 映射。
+关闭窗口遵循原生 'diffopt' closeoff 行为，卸载任一比较 buffer 会结束比较。
+preview 仍在任一窗口关闭或替换时停止。
 只修改 target 不会重新执行模板。合并使用局部修改，一次操作可一次撤销；
 原生文本 undo 不恢复 'endofline' 选项。
 普通的非模板 source 文件不会进入哨兵映射流程，而是直接使用标准双文件 Diff，包括原生
@@ -899,6 +901,16 @@ require("vimoi.api").cancel_command()
 明文落盘，新机器需先解锁再使用这些文件。
 https://github.com/AGWA/git-crypt
 https://www.chezmoi.io/user-guide/encryption/transparent/
+
+模板 diff 的限制：
+
+- 在单个 tab 中使用模板 diff，不支持多 tab 同时比较。
+- 合并请使用 Vimoi 的映射或命令。原生 :diffget、:diffput 直接复制 buffer 文本，
+  会绕过模板感知写回。
+- 不要手动执行 :diffoff、:diffoff!、:diffthis 或 :set nodiff 改变 diff 成员。
+  写回使用已保存的 source-target 关系；从原生 diff 移除 buffer 不会改变该关系。
+- 保持 'diffopt' 的 hiddenoff 关闭，让 gf 隐藏 buffer 时仍保留其原生 diff 成员身份。
+  正常结束比较可关闭窗口。
 
 模板渲染和写回的限制：
 

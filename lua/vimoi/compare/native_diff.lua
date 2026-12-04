@@ -88,37 +88,33 @@ local function write_diff(path, output)
   vim.fn.writefile(lines, path)
 end
 
----@param sessions table<integer, VimoiTemplateView> Window registry owned by compare/init.lua.
+---@param sessions table<integer, VimoiTemplateView> Tab-local comparisons.
 function M.diffexpr(sessions)
   local original_text = util.read_file(vim.v.fname_in) or ""
   local modified_text = util.read_file(vim.v.fname_new) or ""
-  local visited = {}
-  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-    local session = sessions[win]
-    if session and not visited[session] then
-      visited[session] = true
-      if
-        not session.preview
-        and session.map
-        and vim.api.nvim_buf_is_valid(session.source_buf)
-        and vim.api.nvim_buf_is_valid(session.target_buf)
-      then
-        local source = util.buffer_text(session.source_buf)
-        local modified = util.buffer_text(session.target_buf)
-        if original_text == source and modified_text == modified then
-          write_diff(
-            vim.v.fname_out,
-            projected_unified_diff(original_text, modified_text, session.projected_hunks or {}, false)
-          )
-          return
-        end
-        if original_text == modified and modified_text == source then
-          write_diff(
-            vim.v.fname_out,
-            projected_unified_diff(original_text, modified_text, session.projected_hunks or {}, true)
-          )
-          return
-        end
+  local session = sessions[vim.api.nvim_get_current_tabpage()]
+  if session then
+    if
+      not session.preview
+      and session.map
+      and vim.api.nvim_buf_is_valid(session.source_buf)
+      and vim.api.nvim_buf_is_valid(session.target_buf)
+    then
+      local source = util.buffer_text(session.source_buf)
+      local modified = util.buffer_text(session.target_buf)
+      if original_text == source and modified_text == modified then
+        write_diff(
+          vim.v.fname_out,
+          projected_unified_diff(original_text, modified_text, session.projected_hunks or {}, false)
+        )
+        return
+      end
+      if original_text == modified and modified_text == source then
+        write_diff(
+          vim.v.fname_out,
+          projected_unified_diff(original_text, modified_text, session.projected_hunks or {}, true)
+        )
+        return
       end
     end
   end
@@ -160,29 +156,30 @@ end
 function M.update(session)
   session.projected_hunks = projected_hunks(assert(session.map), session.hunks)
   install_diffexpr_dispatcher()
-  local ok, error_message = pcall(function()
-    vim.api.nvim_win_call(session.source_win, function()
-      if not vim.wo[session.source_win].diff then
-        vim.cmd("diffthis")
+  if not vim.api.nvim_tabpage_is_valid(session.tab) then
+    return
+  end
+  local update_win
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(session.tab)) do
+    local buf = vim.api.nvim_win_get_buf(win)
+    if buf == session.source_buf or buf == session.target_buf then
+      -- Only the first render enables diff. Later updates respect native exits.
+      if session.loading and not vim.wo[win].diff then
+        vim.api.nvim_win_call(win, function()
+          vim.cmd("diffthis")
+        end)
       end
-    end)
-    vim.api.nvim_win_call(session.target_win, function()
-      if not vim.wo[session.target_win].diff then
-        vim.cmd("diffthis")
+      if vim.wo[win].diff then
+        vim.wo[win].scrollbind = false
+        vim.wo[win].cursorbind = false
+        update_win = win
       end
-      -- Completion may run while the user is in another tab. Update this diff
-      -- in its own window without changing the user's active tab/window.
-      vim.cmd("diffupdate")
-    end)
-  end)
-  for _, win in ipairs({ session.source_win, session.target_win }) do
-    if vim.api.nvim_win_is_valid(win) then
-      vim.wo[win].scrollbind = false
-      vim.wo[win].cursorbind = false
     end
   end
-  if not ok then
-    error(error_message)
+  if update_win then
+    vim.api.nvim_win_call(update_win, function()
+      vim.cmd("diffupdate")
+    end)
   end
 end
 
@@ -222,7 +219,7 @@ function M.fold(session, command)
   vim.api.nvim_win_call(active_win, function()
     vim.cmd("normal! " .. command)
   end)
-  if not vim.api.nvim_win_is_valid(other_win) then
+  if not other_win or not vim.api.nvim_win_is_valid(other_win) then
     return
   end
   vim.api.nvim_win_call(other_win, function()

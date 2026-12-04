@@ -11,16 +11,18 @@ local namespace = api.nvim_create_namespace("vimoi-merge-choice")
 ---@return VimoiMergeEdit?
 function M.select(source, trace, candidates, view)
   local views = require("vimoi.compare")
-  if view and views.is_valid(view) then
+  local target_win = view and views.window(view, "target")
+  if view and target_win then
     local hunk = candidates[1].hunk
     local row = math.max(1, math.min(hunk.target_start_line, api.nvim_buf_line_count(view.target_buf)))
-    api.nvim_win_set_cursor(view.target_win, { row, 0 })
-    api.nvim_win_call(view.target_win, function()
+    api.nvim_win_set_cursor(target_win, { row, 0 })
+    api.nvim_win_call(target_win, function()
       vim.cmd.normal({ "zv", bang = true })
     end)
   end
-  if view and views.is_valid(view) then
-    api.nvim_set_current_win(view.source_win)
+  local source_win = view and views.window(view, "source")
+  if source_win then
+    api.nvim_set_current_win(source_win)
   end
   local lines = vim.split(candidates[1].replacement, "\n", { plain = true })
   if lines[#lines] == "" then

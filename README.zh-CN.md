@@ -170,7 +170,7 @@ Vimoi 不绑定特定的格式化插件。通过一个[同步 formatter 函数](
 
 在模板中，[gf](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#vimoi-navigation) 和 [gF](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#vimoi-navigation) 可以跟随共享模板、include 和路径引用。如果使用 [vim-matchup](https://github.com/andymass/vim-matchup)，还可以通过 [%](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#vimoi-navigation) 在模板控制块之间跳转。
 
-保存[共享模板或 chezmoi 配置](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#vimoi.api.refresh%28%29)后，相关 diff 和 preview 会自动刷新。例如，在合并过程中遇到由 `includeTemplate` 生成的动态内容，可以保留当前 diff 窗口，在额外分屏中跳转到共享模板进行修改，保存后原 diff 会自动更新。
+保存[共享模板或 chezmoi 配置](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#vimoi.api.refresh%28%29)后，相关 diff 和 preview 会自动刷新。例如，在合并过程中遇到由 `includeTemplate` 生成的动态内容，可以直接按 `gf` 跳转到共享模板，修改并保存后原 diff 会自动更新；`Ctrl-O` 可返回原模板。
 
 需要重新加载模板数据和依赖时，使用 [:VimoiRefresh](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#%3AVimoiRefresh)；需要中断耗时的 chezmoi 任务时，使用 [:VimoiCancel](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#%3AVimoiCancel)。
 
@@ -278,7 +278,7 @@ Vimoi 默认不设置全局按键。以下映射仅在相应的 buffer 或窗口
 | 范围 | 限制 |
 | --- | --- |
 | 模板写回 | 动态值、重复输出及 `define` 正文可能需要手动修改。 |
-| Diff | 原生 `:diffget` / `:diffput` 不具备模板感知能力，请使用 Vimoi 的映射或命令。 |
+| Diff | 在单个 tab 中使用 Vimoi 的合并映射或命令，避免原生 `:diffget` / `:diffput` 及手动 `:diffoff`；详见 [diff 限制](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#vimoi-limitations)。 |
 | 宿主语言工具 | 仅分析当前渲染结果；宿主补全限于静态片段，跨片段编辑及 imports 等额外修改会被过滤。nvim-lint 需要支持 stdin。 |
 | Treesitter | 缺少 parser 时，基础预览、diff 和写回使用实验性回退；模板格式化和块匹配需要 gotmpl parser。 |
 | 文件 | 仅支持 UTF-8 文本和标准模板分隔符，暂不支持透明编辑加密 source。 |

@@ -14,6 +14,7 @@ local sync_scroll = require("vimoi.compare.sync_scroll")
 ---@field previous? table Original buffer-local maparg() dictionary, restored via mapset().
 
 ---@class VimoiTemplateView
+---@field tab integer Tab owning the comparison.
 ---@field session VimoiSourceSession Source owner; windows are borrowed views.
 ---@field target_tick? integer Buffer version represented by the current mapping.
 ---@field cursor_range? { source_line: integer, map: VimoiOutputMap, hunks: VimoiDiffHunk[], first: integer, last: integer }
@@ -30,41 +31,97 @@ local sync_scroll = require("vimoi.compare.sync_scroll")
 ---@field preview_error? string The visible output is stale while rendering is invalid.
 ---@field keymaps VimoiSessionKeymap[] Original buffer mappings replaced for this view.
 ---@field closed? boolean
+---@field generation? integer Display changes invalidate pending merges.
 ---@field syncing? boolean Prevents recursive cursor/scroll events.
 ---@field loading? boolean Initial rendering is pending.
 ---@field stop_updates? fun(cancel_render?: boolean) Live output registration.
 ---@field augroup? integer Per-view autocmd group, removed on close.
 
--- A view belongs to two windows; the same buffers may appear in other views.
+-- Native diff membership is tab-local; window bindings are only a display index.
 ---@type table<integer, VimoiTemplateView>
 M.by_window = {}
+---@type table<integer, VimoiTemplateView>
+M.by_tab = {}
 
----Check that the borrowed windows still display this view’s buffers.
----Text snapshots and rendering-context versions are checked by each operation.
+---Find a displayed side, preferring the focused window among duplicates.
+---@param view VimoiTemplateView
+---@param side "source"|"target"
+---@return integer?
+function M.window(view, side)
+  if view.preview then
+    local win = view[side .. "_win"]
+    if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == view[side .. "_buf"] then
+      return win
+    end
+    return
+  end
+  if not vim.api.nvim_tabpage_is_valid(view.tab) then
+    return
+  end
+  local found
+  local buf = view[side .. "_buf"]
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(view.tab)) do
+    if
+      vim.api.nvim_win_get_buf(win) == buf
+      and vim.fn.win_gettype(win) == ""
+      and (view.loading or vim.wo[win].diff)
+    then
+      if win == vim.api.nvim_get_current_win() then
+        return win
+      end
+      found = found or win
+    end
+  end
+  return found
+end
+
+---The comparison survives hidden buffers; rendering remains owned by source.
 ---@param view VimoiTemplateView
 ---@return boolean
 function M.is_valid(view)
-  if view.closed then
+  if view.closed or not vim.api.nvim_tabpage_is_valid(view.tab) then
     return false
   end
+  if not vim.api.nvim_buf_is_loaded(view.source_buf) or not vim.api.nvim_buf_is_loaded(view.target_buf) then
+    return false
+  end
+  if not view.preview then
+    return M.by_tab[view.tab] == view
+  end
   for _, side in ipairs({ "source", "target" }) do
-    local buf, win = view[side .. "_buf"], view[side .. "_win"]
-    if M.by_window[win] ~= view or not vim.api.nvim_win_is_valid(win) or vim.api.nvim_win_get_buf(win) ~= buf then
+    local win = view[side .. "_win"]
+    if not vim.api.nvim_win_is_valid(win) or vim.api.nvim_win_get_buf(win) ~= view[side .. "_buf"] then
       return false
     end
   end
   return true
 end
 
----Return the current valid view, retiring stale window bindings.
+---Resolve operations from the current tab, buffer and native window diff flag.
 ---@return VimoiTemplateView?
 function M.current()
-  local view = M.by_window[vim.api.nvim_get_current_win()]
+  local win, buf = vim.api.nvim_get_current_win(), vim.api.nvim_get_current_buf()
+  local view = M.by_window[win]
+  if view and view.preview then
+    if M.is_valid(view) then
+      return view
+    end
+    M.close(view)
+  end
+  view = M.by_tab[vim.api.nvim_get_current_tabpage()]
   if view and not M.is_valid(view) then
     M.close(view)
     return
   end
-  return view
+  if
+    view
+    and (buf == view.source_buf or buf == view.target_buf)
+    and vim.fn.win_gettype(win) == ""
+    and (view.loading or vim.wo[win].diff)
+  then
+    M.by_window[win] = view
+    return view
+  end
 end
 
 -- Status and cursor-line decorations are ephemeral and scoped to the owning window,
@@ -73,7 +130,12 @@ local status_namespace = vim.api.nvim_create_namespace("vimoi-view-status")
 vim.api.nvim_set_decoration_provider(status_namespace, {
   on_win = function(_, win, buf, top, bottom)
     local view = M.by_window[win]
-    if not view or view.closed then
+    if
+      not view
+      or view.closed
+      or vim.api.nvim_win_get_buf(win) ~= buf
+      or (buf ~= view.source_buf and buf ~= view.target_buf)
+    then
       return false
     end
     if view.loading and win == view.source_win then
@@ -89,22 +151,24 @@ vim.api.nvim_set_decoration_provider(status_namespace, {
         ephemeral = true,
       })
     end
+    local source_win = M.window(view, "source")
     local mode = vim.fn.mode(1):sub(1, 1)
     if
-      win == view.target_win
-      and vim.api.nvim_get_current_win() == view.source_win
+      buf == view.target_buf
+      and source_win ~= nil
+      and source_win == vim.api.nvim_get_current_win()
       and view.map
       and not view.loading
       and not view.preview_error
-      and vim.wo[view.source_win].cursorline
-      and vim.wo[view.source_win].cursorlineopt ~= "number"
+      and vim.wo[source_win].cursorline
+      and vim.wo[source_win].cursorlineopt ~= "number"
       and mode ~= "v"
       and mode ~= "V"
       and mode ~= "\22"
       and view.map.tick == vim.api.nvim_buf_get_changedtick(view.source_buf)
       and view.target_tick == vim.api.nvim_buf_get_changedtick(view.target_buf)
     then
-      local line = vim.api.nvim_win_get_cursor(view.source_win)[1]
+      local line = vim.api.nvim_win_get_cursor(source_win)[1]
       local first, last = sync_scroll.target_range(view, line)
       if last <= first then
         return false
@@ -127,8 +191,8 @@ vim.api.nvim_set_decoration_provider(status_namespace, {
 })
 
 local function redraw(view)
-  for _, win in ipairs({ view.source_win, view.target_win }) do
-    if vim.api.nvim_win_is_valid(win) then
+  for win, owner in pairs(M.by_window) do
+    if owner == view and vim.api.nvim_win_is_valid(win) then
       vim.api.nvim__redraw({ win = win, valid = false })
     end
   end
@@ -155,6 +219,9 @@ local function update_session(view)
   local map = view.session.map
   local target_tick = vim.api.nvim_buf_get_changedtick(view.target_buf)
   if view.map == map and view.target_tick == target_tick and not view.preview_error then
+    if not view.preview then
+      native_diff.update(view)
+    end
     return true
   end
   view.map, view.target_tick = map, target_tick
@@ -249,7 +316,7 @@ end
 local function configure_window_keymaps(view)
   restore_keymaps(view)
   local win = vim.api.nvim_get_current_win()
-  if view.closed or view.preview or M.by_window[win] ~= view then
+  if view.closed or view.preview or M.current() ~= view or not vim.wo[win].diff then
     return
   end
   local buf = vim.api.nvim_win_get_buf(win)
@@ -263,7 +330,7 @@ local function configure_window_keymaps(view)
       end, "Synchronize chezmoi diff fold " .. command)
     end
   end
-  local in_source = win == view.source_win
+  local in_source = buf == view.source_buf
   if keymaps.diff_get and keymaps.diff_get ~= "" then
     set_session_keymap(
       view,
@@ -301,8 +368,11 @@ function M.close(view)
     view.stop_updates()
   end
   set_loading(view, false)
-  for _, win in ipairs({ view.source_win, view.target_win }) do
-    if M.by_window[win] == view then
+  if M.by_tab[view.tab] == view then
+    M.by_tab[view.tab] = nil
+  end
+  for win, owner in pairs(M.by_window) do
+    if owner == view then
       M.by_window[win] = nil
     end
   end
@@ -324,19 +394,17 @@ function M.close(view)
       scroll_settings[buf] = nil
     end
   end
-  for _, win in ipairs({ view.source_win, view.target_win }) do
-    local expected_buf = win == view.source_win and view.source_buf or view.target_buf
-    if vim.api.nvim_win_is_valid(win) and vim.api.nvim_win_get_buf(win) == expected_buf and vim.wo[win].diff then
-      vim.api.nvim_win_call(win, function()
-        vim.cmd("diffoff")
-      end)
-    end
+  if not view.preview and vim.api.nvim_tabpage_is_valid(view.tab) then
+    -- A tab has one native diff group; clear its hidden participants too.
+    vim.api.nvim_win_call(vim.api.nvim_tabpage_list_wins(view.tab)[1], function()
+      vim.cmd("diffoff!")
+    end)
   end
-  native_diff.restore_diffexpr_if_unused(M.by_window)
-  vim.api.nvim_exec_autocmds(
-    "User",
-    { pattern = "VimoiViewClosed", data = { source_win = view.source_win, target_win = view.target_win } }
-  )
+  native_diff.restore_diffexpr_if_unused(M.by_tab)
+  vim.api.nvim_exec_autocmds("User", {
+    pattern = "VimoiViewClosed",
+    data = { source_buf = view.source_buf, target_buf = view.target_buf, tab = view.tab },
+  })
 end
 
 ---Register the opened pair and own everything that close must undo.
@@ -345,6 +413,9 @@ function M.attach(view)
   local source_buf, target_buf = view.source_buf, view.target_buf
   local source_win, target_win = view.source_win, view.target_win
   local preview = view.preview
+  if not preview and M.by_tab[view.tab] then
+    M.close(M.by_tab[view.tab])
+  end
   -- Reopening either window replaces that pair without retiring other views.
   for _, win in ipairs({ source_win, target_win }) do
     if M.by_window[win] then
@@ -361,6 +432,9 @@ function M.attach(view)
     end
   end
   view.session.views[view] = true
+  if not preview then
+    M.by_tab[view.tab] = view
+  end
   M.by_window[source_win] = view
   M.by_window[target_win] = view
   set_loading(view, true)
@@ -397,7 +471,15 @@ function M.attach(view)
       buffer = buf,
       callback = function()
         local win = vim.api.nvim_get_current_win()
-        if win == source_win or win == target_win then
+        restore_keymaps(view)
+        if vim.fn.win_gettype(win) == "" then
+          view.generation = (view.generation or 0) + 1
+          vim.api.nvim_exec_autocmds("User", {
+            pattern = "VimoiViewChanged",
+            data = { source_buf = source_buf, target_buf = target_buf, tab = view.tab },
+          })
+        end
+        if (preview or view.loading) and (win == source_win or win == target_win) then
           M.close(view)
         end
       end,
@@ -434,7 +516,7 @@ function M.attach(view)
         return
       end
       local active_win = vim.api.nvim_get_current_win()
-      if active_win == view.source_win or active_win == view.target_win then
+      if M.by_window[active_win] == view then
         vim.schedule(function()
           sync_scroll.sync(view, active_win)
         end)
@@ -445,20 +527,82 @@ function M.attach(view)
     group = refresh_group,
     callback = function(args)
       local closed_win = tonumber(args.match)
-      if closed_win == view.source_win or closed_win == view.target_win then
-        M.close(view)
+      if M.by_window[closed_win] == view or closed_win == source_win or closed_win == target_win then
+        view.generation = (view.generation or 0) + 1
+        if preview or view.loading then
+          M.close(view)
+        else
+          vim.api.nvim_exec_autocmds("User", {
+            pattern = "VimoiViewChanged",
+            data = { source_buf = source_buf, target_buf = target_buf, tab = view.tab },
+          })
+          -- Let Neovim finish closeoff before checking its remaining windows.
+          vim.schedule(function()
+            if not M.window(view, "source") and not M.window(view, "target") then
+              M.close(view)
+            end
+          end)
+        end
       end
     end,
   })
-  vim.api.nvim_create_autocmd("WinEnter", {
+  vim.api.nvim_create_autocmd({ "WinEnter", "BufWinEnter", "TabEnter" }, {
     group = refresh_group,
     callback = function()
-      if M.by_window[vim.api.nvim_get_current_win()] == view then
+      if view.closed then
+        return
+      end
+      for win, owner in pairs(M.by_window) do
+        if owner == view then
+          M.by_window[win] = nil
+        end
+      end
+      if preview then
+        M.by_window[source_win], M.by_window[target_win] = view, view
+      elseif vim.api.nvim_tabpage_is_valid(view.tab) then
+        for _, win in ipairs(vim.api.nvim_tabpage_list_wins(view.tab)) do
+          local buf = vim.api.nvim_win_get_buf(win)
+          if (buf == source_buf or buf == target_buf) and (view.loading or vim.wo[win].diff) then
+            M.by_window[win] = view
+          end
+        end
+      end
+      if M.current() == view then
         configure_window_keymaps(view)
+        if not view.loading and view.map then
+          native_diff.update(view)
+        end
         redraw(view)
       end
     end,
   })
+  vim.api.nvim_create_autocmd("DiffUpdated", {
+    group = refresh_group,
+    callback = function()
+      if M.current() == view then
+        configure_window_keymaps(view)
+      else
+        restore_keymaps(view)
+      end
+    end,
+  })
+  vim.api.nvim_create_autocmd("TabClosed", {
+    group = refresh_group,
+    callback = function()
+      if not vim.api.nvim_tabpage_is_valid(view.tab) then
+        M.close(view)
+      end
+    end,
+  })
+  if not preview then
+    vim.api.nvim_create_autocmd("BufUnload", {
+      group = refresh_group,
+      buffer = target_buf,
+      callback = function()
+        M.close(view)
+      end,
+    })
+  end
   vim.api.nvim_create_autocmd("WinLeave", {
     group = refresh_group,
     callback = function()
@@ -501,6 +645,7 @@ function M.start_initial_render(view)
     end
     local updated, update_error = update_session(view)
     set_loading(view, false)
+    configure_window_keymaps(view)
     if not updated then
       M.close(view)
       util.notify(
@@ -518,7 +663,7 @@ end
 
 -- Native diffexpr dispatches using the lifecycle owner's single shared registry.
 function M._diffexpr()
-  return native_diff.diffexpr(M.by_window)
+  return native_diff.diffexpr(M.by_tab)
 end
 
 ---Apply a fold command in both windows of the current diff session.
@@ -669,7 +814,7 @@ function M.open(opts)
   end
   local source_win, target_win
   if previous then
-    source_win, target_win = previous.source_win, previous.target_win
+    source_win, target_win = M.window(previous, "source"), M.window(previous, "target")
     M.close(previous)
   elseif source_path == "" and not source_buf then
     source_win = vim.api.nvim_get_current_win()
@@ -711,6 +856,7 @@ function M.open(opts)
 
   ---@type VimoiTemplateView
   local session = {
+    tab = vim.api.nvim_win_get_tabpage(source_win),
     session = require("vimoi.render").get(source_buf),
     preview = preview,
     buffer_pair = buffer_pair,

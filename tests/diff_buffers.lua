@@ -85,7 +85,10 @@ assert(sessions.is_valid(session))
 assert(notifications[#notifications]:find("two loaded buffers", 1, true))
 
 vim.api.nvim_win_close(session.target_win, true)
-assert(session.closed and not vim.wo[session.source_win].diff)
+assert(vim.wait(1000, function()
+  return session.closed
+end))
+assert(not vim.wo[session.source_win].diff)
 assert(vim.api.nvim_buf_is_loaded(source) and vim.api.nvim_buf_is_loaded(target))
 
 -- Named buffers and explicit host overrides use buffer contents, without files.

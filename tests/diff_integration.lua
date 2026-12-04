@@ -69,5 +69,7 @@ assert(not merged_source:find("timeout = 10", 1, true), merged_source)
 
 vim.api.nvim_win_close(source_win, true)
 assert(not vim.wo[target_win].diff)
-assert(vim.b[target_buf].snacks_scroll == nil)
+assert(vim.wait(1000, function()
+  return vim.b[target_buf].snacks_scroll == nil
+end))
 assert(vim.fn.exists("#vimoi-view-" .. source_win .. "-" .. target_win) == 0, "session autocmds were not cleared")

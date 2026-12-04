@@ -133,8 +133,10 @@ function M.sync(session, active_win)
   then
     return
   end
-  local is_source = active_win == session.source_win
-  if not is_source and active_win ~= session.target_win then
+  local views = require("vimoi.compare")
+  local source_win, target_win = views.window(session, "source"), views.window(session, "target")
+  local is_source = active_win == source_win
+  if not is_source and active_win ~= target_win then
     return
   end
   session.syncing = true
@@ -142,13 +144,13 @@ function M.sync(session, active_win)
   local active_top = vim.api.nvim_win_call(active_win, vim.fn.winsaveview).topline
   local other_win, other_line
   if is_source then
-    other_win = session.target_win
+    other_win = target_win
     other_line = source_to_target_line(session, active_line)
   else
-    other_win = session.source_win
+    other_win = source_win
     other_line = target_to_source_line(session, active_line)
   end
-  if vim.api.nvim_win_is_valid(other_win) then
+  if other_win and vim.api.nvim_win_is_valid(other_win) then
     other_line = math.max(1, math.min(other_line, vim.api.nvim_buf_line_count(vim.api.nvim_win_get_buf(other_win))))
     vim.api.nvim_win_set_cursor(other_win, { other_line, 0 })
     -- Preserve a logical line offset; folds, wrapping and file edges use native behavior.
@@ -161,10 +163,11 @@ function M.sync(session, active_win)
 end
 
 function M.corresponding_line(session, active_win, line)
-  if active_win == session.source_win then
-    return session.target_win, source_to_target_line(session, line)
+  local views = require("vimoi.compare")
+  if vim.api.nvim_win_get_buf(active_win) == session.source_buf then
+    return views.window(session, "target"), source_to_target_line(session, line)
   end
-  return session.source_win, target_to_source_line(session, line)
+  return views.window(session, "source"), target_to_source_line(session, line)
 end
 
 return M
