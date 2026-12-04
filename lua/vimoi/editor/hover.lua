@@ -3,6 +3,7 @@ local api = vim.api
 local sessions = require("vimoi.render")
 local source_map = require("vimoi.render.source_map")
 local util = require("vimoi.core.util")
+local positions = require("vimoi.editor.lsp_position")
 
 ---Show host documentation for static text or rendered preview for a template tag.
 ---@param opts? vim.lsp.buf.hover.Opts
@@ -46,12 +47,10 @@ function M.hover(opts)
     )
     return
   end
-  local first, _, literal = source_map.first_output_span(map, assert(byte))
-  if not first or not literal then
+  local first = positions.output_byte(map, cursor[1] - 1, cursor[2])
+  if not first then
     return
   end
-  local row, col = source_map.byte_to_position(map, "output", first)
-  local line = api.nvim_buf_get_lines(output, row, row + 1, false)[1] or ""
   local tick = api.nvim_buf_get_changedtick(output)
   if #vim.lsp.get_clients({ bufnr = output, method = "textDocument/hover" }) == 0 then
     report("no attached host LSP supports hover")
@@ -60,7 +59,7 @@ function M.hover(opts)
   vim.lsp.buf_request_all(output, "textDocument/hover", function(client)
     return {
       textDocument = { uri = vim.uri_from_bufnr(output) },
-      position = { line = row, character = vim.str_utfindex(line, client.offset_encoding, col, false) },
+      position = positions.from_byte(map, output, "output", first, client.offset_encoding),
     }
   end, function(results)
     if

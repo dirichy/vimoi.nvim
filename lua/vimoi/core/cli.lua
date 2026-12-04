@@ -7,7 +7,7 @@ local util = require("vimoi.core.util")
 local chezmoi_command = { "chezmoi" }
 -- Preserve the setup-time init mapping when ordinary query results are cleared.
 local initial_paths = {}
-local cache = { paths = {}, data = {}, templates = {}, template_order = {}, directories = {} }
+local cache = { paths = {}, paths_ready = false, data = {}, templates = {}, template_order = {}, directories = {} }
 -- Values below describe the `chezmoi data` command itself, not the template
 -- execution context used by cat or execute-template.
 local runtime_data_fields = { args = true, command = true, sourceFile = true, targetFile = true }
@@ -44,11 +44,11 @@ function M.data_for_completion(data, buf)
   end
   local chezmoi = vim.tbl_extend("force", {}, data.chezmoi)
   result.chezmoi = chezmoi
-  local target_file = M.counterpart_path(name)
+  local target_file = M.counterpart_path(name, { lookup = "cached" })
   chezmoi.sourceFile = source_file
   chezmoi.targetFile = target_file or ""
   chezmoi.command = "cat"
-  chezmoi.args = target_file and { "cat", target_file } or { "cat" }
+  chezmoi.args = target_file and target_file ~= "" and { "cat", target_file } or { "cat" }
   return result
 end
 
@@ -78,6 +78,7 @@ function M.invalidate(scope)
   cache.directories = {}
   if scope == "all" or scope == "paths" then
     cache.paths = vim.deepcopy(initial_paths)
+    cache.paths_ready = false
   end
   if scope == "all" or scope == "data" then
     cache.data = {}
@@ -168,9 +169,12 @@ end
 
 ---Map local source/target files. Ignore rules and externals are not evaluated.
 ---@param path string
+---@param opts? { lookup?: "strict"|"cached" } Cached misses reuse a complete index until invalidation.
 ---@return string? counterpart
 ---@return string? error
-function M.counterpart_path(path)
+function M.counterpart_path(path, opts)
+  local lookup = opts and opts.lookup or "strict"
+  assert(lookup == "strict" or lookup == "cached", "path lookup must be 'strict' or 'cached'")
   path = util.normalize_path(path)
   local source_root = M.source_root
   if not source_root then
@@ -182,6 +186,9 @@ function M.counterpart_path(path)
   local cached = paths[path]
   if cached and vim.uv.fs_stat(is_source and path or cached) then
     return cached
+  end
+  if lookup == "cached" and cache.paths_ready then
+    return ""
   end
   if relative and (not is_source_entry(relative) or not vim.uv.fs_stat(path)) then
     return ""
@@ -220,7 +227,8 @@ function M.counterpart_path(path)
     refreshed[source], refreshed[target] = target, source
   end
   cache.paths = refreshed
-  return refreshed[path] or "" -- Do not cache misses: a new source may appear later.
+  cache.paths_ready = true
+  return refreshed[path] or "" -- Keep misses out of the index so strict lookups can discover new sources.
 end
 
 ---Resolve a local source/target pair; path identity and caches belong here.

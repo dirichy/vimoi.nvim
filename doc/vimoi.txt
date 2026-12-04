@@ -124,8 +124,9 @@ destination. When the text is not a recognized chezmoi path, or no matching
 file exists, the mapping falls back to Neovim's original `gf` behavior.
 
 Paths resolved in the destination directory use the shared local path index.
-A target with a corresponding local source opens that source by default. If no
-local source exists, the destination path is used. Path lookup does not
+A target found in that index opens its local source by default; otherwise the
+destination path is used. These source-preference probes do not rebuild the
+index on a miss. Use :VimoiRefresh to discover newly added sources. Path lookup does not
 evaluate
 ignore rules or fetch externals; archive-only external entries have no indexed
 local source file.
@@ -423,7 +424,8 @@ including
 repeated calls, and participate in scroll, diff and merge mappings. Host
 colors may be absent until the first successful
 render; rendering can execute template functions and invoke password helpers.
-LSP semantic tokens, conceal_lines and spell navigation are not projected.
+Conceal_lines and spell navigation are not projected. Optional host LSP
+semantic tokens are available through |vimoi.lsp|.
 Vim syntax remains the fallback when there is no host parser.
 Setting highlight.mode = "injection" restores host injections.
 Set highlight.mode = "disabled" to disable host highlighting, including the
@@ -701,6 +703,13 @@ rules or download externals. Hidden entries, filesystem symlinks, archive-only
 external files and names containing newlines are excluded. Use :VimoiRefresh
 when an external change or new directory is missed.
 
+LSP destination lookups, completion path hints, and gf's source-preference
+probes reuse the last complete path index. An unknown path does not rescan the
+source tree. The first lookup after startup or invalidation builds the index
+once, even when it finds nothing. Newly added sources can be missed until
+:VimoiRefresh or another strict lookup discovers them. Opening a source,
+rendering, toggle and diff retain strict lookup on a miss.
+
 ==============================================================================
 ASYNCHRONOUS TASKS AND CANCELLATION                               *vimoi-jobs*
 
@@ -932,6 +941,13 @@ COMMANDS                                                      *vimoi-commands*
     No default mapping. Lua: `require("vimoi.api").cancel_command()`.
     Do nothing when no command is running.
 
+                                                          *:VimoiLsp*
+:VimoiLsp {feature}
+    Run a host-language LSP feature from template source. Tab completes the
+    available names. No default mappings. See |vimoi.lsp|.
+    :VimoiLsp inlay_hint and :VimoiLsp semantic_tokens enable persistent
+    decorations; use :VimoiLsp! with the same name to disable them.
+
                                                           *:VimoiFormat*
 :VimoiFormat
     Format the current buffer using setup.format defaults. No automatic save.
@@ -1116,16 +1132,163 @@ require("vimoi.api").hover({opts})
     and custom keywordprg are preserved. Set keymaps.hover = false to disable
     it,
     or choose another key.
-    To customize K across filetypes: >lua
+    For a mapping that also supports ordinary buffers, see |vimoi-lsp-keymaps|.
 
-    vim.keymap.set("n", "K", function()
-      if vim.bo.filetype == "gotmpl" then
-        require("vimoi.api").hover()
-      else
-        vim.lsp.buf.hover()
-      end
-    end, { desc = "Hover Documentation" })
+                                                              *vimoi.lsp*
+require("vimoi.lsp")
+    Buffer actions follow the corresponding vim.lsp.buf names and parameters.
+    Ordinary buffers use Neovim's implementation directly; gotmpl source uses
+    its shared rendered buffer and source mapping. No extra default mappings.
+    Choose direct mappings (|vimoi-lsp-keymaps|) or an optional user-managed
+    override (|vimoi-lsp-override|).
+
+                                         *vimoi.lsp.definition()*
+                                         *vimoi.lsp.declaration()*
+                                         *vimoi.lsp.type_definition()*
+                                         *vimoi.lsp.implementation()*
+    definition(opts), declaration(opts), type_definition(opts), implementation(opts)
+    opts supports on_list, loclist and reuse_win, like `vim.lsp.buf.definition()`.
+    One location jumps directly; multiple locations use quickfix, or the window's
+    location list when loclist = true. on_list receives { items, title, context }.
+
+                                         *vimoi.lsp.references()*
+    references(context, opts)
+    context uses includeDeclaration, defaulting to true when omitted. opts
+    supports on_list and loclist, like `vim.lsp.buf.references()`. Even one
+    reference opens the results list.
+
+                                         *vimoi.lsp.document_symbol()*
+    document_symbol(opts)
+    opts supports on_list and loclist; defaults to the location list.
+
+                                         *vimoi.lsp.hover()*
+                                         *vimoi.lsp.signature_help()*
+    hover(opts), signature_help(opts)
+    Accept native floating-preview options. Template hover also previews tag
+    output; see |vimoi.api.hover()|.
+
+                                         *vimoi.lsp.document_highlight()*
+                                         *vimoi.lsp.clear_references()*
+    document_highlight(), clear_references()
+    Highlights clear on the next cursor move, edit or buffer leave. Use
+    clear_references() to clear them immediately, as with the native function.
+
+                                         *vimoi.lsp.rename()*
+    rename(new_name, opts)
+    Prompt when new_name is nil. opts supports name, filter(client) and bufnr.
+    Multiple matching servers use a picker; prepareRename is respected.
+
+                                         *vimoi.lsp.code_action()*
+    code_action(opts)
+    Accepts native context, filter(action, client_id), apply and range options.
+    context supports only, triggerKind and diagnostics. Supplied diagnostics
+    use source coordinates in each client's encoding; omitted diagnostics are
+    collected from output. The range uses mark indexing: rows are 1-based,
+    columns are byte offsets starting at 0. Native inclusive/exclusive selection
+    rules apply; visual mode defaults to the active selection.
+    Selections must map to continuous literal output.
+
+    Position queries use the first executed literal text. Generated text,
+    inactive branches and discontinuous result ranges have no exact host
+    position. Results in the current rendered buffer map directly to source.
+    For another rendered buffer, use its current source mapping. For a managed
+    disk target (including the current source's target), open source only when
+    its current rendering, the loaded target text and target disk contents all
+    agree and the result range maps exactly. Unsaved source edits are included
+    in this check. Ordinary managed sources require matching source text.
+    Matching and mismatched comparisons are reused until buffer versions,
+    rendering or target file metadata change; :VimoiRefresh also clears them.
+    Destination templates render asynchronously through their shared session.
+    If comparison, rendering or mapping fails, keep the target location;
+    unmanaged files open normally. Source lookup uses the cached path index;
+    use :VimoiRefresh when a new source was missed. Repeated results are
+    deduplicated. Symbols use their selection position,
+    even when their full declaration spans template tags. Queries require
+    current rendering. Pending results are discarded after source/context or
+    cursor changes. silent = true suppresses informational messages.
+
+    Code actions and rename reuse atomic template write-back. One undo restores
+    all source changes in an edit; an unmappable edit rejects the entire edit.
+    Cross-file edits and file create/rename/delete operations are rejected
+    before modification. Files are not automatically saved or applied.
+    Server commands can request write-back during execution. Unrelated files
+    retain native behavior; multiple workspace edit requests are not one
+    transaction. Client-extension commands are not supported. An action's
+    command runs after its edit has been written back and rendered.
+
+                                         *vimoi.lsp.inlay_hint.enable()*
+                                         *vimoi.lsp.inlay_hint.is_enabled()*
+                                         *vimoi.lsp.semantic_tokens.enable()*
+                                         *vimoi.lsp.semantic_tokens.is_enabled()*
+    inlay_hint.enable(enable, filter), semantic_tokens.enable(enable, filter)
+    inlay_hint.is_enabled(filter), semantic_tokens.is_enabled(filter)
+    Optional template decorations; disabled by default. enable defaults to
+    true. filter.bufnr selects a source buffer; omitted or 0 means the current
+    buffer. These decoration controls are per buffer, including when no filter
+    is supplied. Unlike native global enable, they do not change other buffers.
+    Refresh after rendering or LSP attachment changes; calling enable again
+    also refreshes. Disabling cancels requests and clears marks. Changing
+    filetype or wiping source releases state. Old marks remain while waiting.
+    Generated content is omitted; loop results are deduplicated. Hints display
+    labels only; hint links, tooltips, resolve and edits are not provided.
+    Tokens use host-filetype @lsp groups and require semanticTokens/full.
+
+                                                    *vimoi-lsp-keymaps*
+    Direct calls and mappings
+    Map existing LSP keys to vimoi.lsp instead of vim.lsp.buf. Ordinary buffers
+    still use native LSP. Put these in your existing mapping configuration;
+    update buffer-local mappings there too, as they take precedence. The keys
+    below are examples and are not installed automatically: >lua
+    local lsp = require("vimoi.lsp")
+    vim.keymap.set("n", "K", lsp.hover)
+    vim.keymap.set("n", "gd", lsp.definition)
+    vim.keymap.set("n", "gD", lsp.declaration)
+    vim.keymap.set("n", "grt", lsp.type_definition)
+    vim.keymap.set("n", "gri", lsp.implementation)
+    vim.keymap.set("n", "grr", lsp.references)
+    vim.keymap.set("n", "grn", lsp.rename)
+    vim.keymap.set({ "n", "x" }, "gra", lsp.code_action)
+    vim.keymap.set("n", "gO", lsp.document_symbol)
+    vim.keymap.set("i", "<C-s>", lsp.signature_help)
 <
+    Existing highlight autocmds can likewise call lsp.document_highlight and
+    lsp.clear_references. Template formatting stays on |vimoi.api.format()|.
+
+                                                    *vimoi-lsp-override*
+    Optional vim.lsp.buf override
+    This is a configuration example, not a plugin setting. Run it once after
+    Vimoi is available, before mappings/plugins capture the native functions.
+    Choose the timing to fit your configuration. Already captured references
+    keep calling their original functions; later replacements can supersede
+    this wrapper. No automatic remapping or loading hooks are installed: >lua
+    local vimoilsp = require("vimoi.lsp")
+    for _, name in ipairs({
+      "hover", "definition", "declaration", "type_definition", "implementation",
+      "references", "rename", "code_action", "signature_help",
+      "document_symbol", "document_highlight",
+    }) do
+      local native = vim.lsp.buf[name]
+      local projected = vimoilsp[name]
+      vim.lsp.buf[name] = function(...)
+        local index = (name == "rename" or name == "references") and 2 or 1
+        local opts = select(index, ...)
+        local buf = type(opts) == "table" and opts.bufnr or 0
+        if vim.bo[buf].filetype == "gotmpl" then
+          return projected(...)
+        end
+        return native(...)
+      end
+    end
+<
+    The gotmpl check keeps ordinary calls on the saved native function. Do not
+    assign vimoi.lsp functions directly to vim.lsp.buf: their ordinary-buffer
+    fallback would recurse. clear_references stays native because it already
+    clears the current buffer. Formatting, inlay hints, semantic tokens and
+    direct client requests are outside this override.
+
+    Host queries return a cancellation function when a request was sent;
+    rename and decoration calls return nil. Formatting remains configured
+    through |vimoi.api.format()|; it is not a native-format alias.
 
                                          *vimoi.api.format()*
 require("vimoi.api").format({opts})

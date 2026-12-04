@@ -42,6 +42,7 @@ Editing Lua, Shell or Python inside a template does not mean giving up your exis
 - **[Completion](#blinkcmp):** use blink.cmp for template data, functions, variables, paths and control structures, plus host LSP completion in static code.
 - **[Diagnostics](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#vimoi-diagnostics):** map host LSP and nvim-lint diagnostics back to their positions in the template.
 - **[Hover](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#vimoi.api.hover%28%29):** press `K` for host-language documentation or the rendered output of a template tag.
+- **[LSP actions](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#vimoi.lsp):** run `:VimoiLsp code_action` from template source. Tab completes other host-language actions; see the help for configuration.
 
 These features reuse your existing Tree-sitter parsers, LSP servers and linter configuration. You do not need a separate language-tool configuration for templates.
 

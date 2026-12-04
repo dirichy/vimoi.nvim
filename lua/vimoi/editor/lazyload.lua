@@ -42,7 +42,7 @@ M.setup = require("vimoi.core.util").once(function()
         end
         if vim.fn.maparg(hover, "n") == "" and (hover ~= "K" or default_keywordprg) then
           vim.keymap.set("n", hover, function()
-            require("vimoi.api").hover()
+            require("vimoi.lsp").hover()
           end, { buffer = buf, desc = "Host documentation or rendered tag preview" })
         end
       end)

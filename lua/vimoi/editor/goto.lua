@@ -85,7 +85,7 @@ local function prefer_source_path(target)
   if source_root and vim.fs.relpath(source_root, target) ~= nil then
     return target
   end
-  local source, source_error = cli.counterpart_path(target)
+  local source, source_error = cli.counterpart_path(target, { lookup = "cached" })
   if not source then
     return nil, source_error
   end

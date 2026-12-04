@@ -2,6 +2,7 @@ local M = {}
 local api = vim.api
 local sessions = require("vimoi.render")
 local source_map = require("vimoi.render.source_map")
+local positions = require("vimoi.editor.lsp_position")
 local util = require("vimoi.core.util")
 
 ---@class VimoiHostCompletionSnapshot
@@ -81,17 +82,8 @@ function M.complete(context, callback)
   end
   local state = sessions.get(source)
   local map, output = assert(state.map), state.buf
-  local byte = source_map.position_to_byte(map, "source", cursor[1] - 1, cursor[2])
-  local first, last, rendered
-  if byte then
-    -- Prefer a literal starting at the cursor; otherwise allow its end anchor.
-    for start_byte, end_byte, output_byte in source_map.first_text_outputs(map, math.max(0, byte - 1), byte + 1) do
-      if start_byte <= byte and byte <= end_byte then
-        first, last, rendered = start_byte, end_byte, output_byte
-      end
-    end
-  end
-  if not rendered then
+  local output_byte, first, last, rendered = positions.output_byte(map, cursor[1] - 1, cursor[2], true)
+  if not output_byte or not first or not last or not rendered then
     callback({}, false)
     return
   end
@@ -104,23 +96,14 @@ function M.complete(context, callback)
   for _, client in ipairs(clients) do
     by_id[client.id] = client
   end
-  local output_byte = rendered + byte - first
   local row, col = source_map.byte_to_position(map, "output", output_byte)
   local line = api.nvim_buf_get_lines(output, row, row + 1, false)[1] or ""
   local request =
     { source = source, output = output, map = map, tick = api.nvim_buf_get_changedtick(output), cursor = cursor }
   local function output_position(pos, encoding)
-    if pos.line ~= row or pos.character < 0 then
-      return
+    if pos.line == row then
+      return positions.to_byte(map, output, "output", pos, encoding)
     end
-    if pos.character > vim.str_utfindex(line, encoding, #line, false) then
-      return
-    end
-    local offset = vim.str_byteindex(line, encoding, pos.character, false)
-    if offset > #line then
-      return
-    end
-    return source_map.position_to_byte(map, "output", row, offset)
   end
   local function prepare(item)
     local edit = item.textEdit
@@ -238,7 +221,7 @@ function M.complete(context, callback)
       and vim.tbl_contains(client.server_capabilities.completionProvider.triggerCharacters or {}, trigger.character)
     return {
       textDocument = { uri = vim.uri_from_bufnr(output) },
-      position = { line = row, character = vim.str_utfindex(line, client.offset_encoding, col, false) },
+      position = positions.from_byte(map, output, "output", output_byte, client.offset_encoding),
       context = {
         triggerKind = triggered and 2 or 1,
         triggerCharacter = triggered and trigger and trigger.character or nil,

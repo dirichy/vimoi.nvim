@@ -1,7 +1,7 @@
 dofile("tests/helpers/setup.lua")({ diagnostics = { enabled = false }, highlight = { mode = "disabled" } })
-local api = require("vimoi.api")
-local original, calls = api.hover, 0
-api.hover = function()
+local lsp = require("vimoi.lsp")
+local original, calls = lsp.hover, 0
+lsp.hover = function()
   calls = calls + 1
 end
 local function template()
@@ -38,4 +38,4 @@ assert(vim.fn.maparg("K", "n") == "")
 template()
 vim.bo.filetype = "lua"
 assert(vim.fn.maparg("K", "n") == "", "host buffers must keep native LSP defaults")
-api.hover = original
+lsp.hover = original

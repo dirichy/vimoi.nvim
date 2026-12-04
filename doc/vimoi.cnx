@@ -94,8 +94,9 @@ buffer-local `gf`。相对路径使用与 chezmoi 一致的基准目录：
 匹配，则通过 |vim.ui.select()| 选择。无法识别为 chezmoi 路径或者没有匹配文件时，会
 回退到 Neovim 原生 `gf`。
 
-从 destination directory 解析出的路径使用共享的本地路径索引。有对应本地 source 时
-默认打开 source，否则打开 destination 路径。路径查询不执行 ignore 规则，也不下载
+从 destination directory 解析出的路径使用共享的本地路径索引。索引中有对应 source 时
+默认打开 source，否则打开 destination 路径；这类探测查空不重建索引，新 source 漏查时
+使用 :VimoiRefresh。路径查询不执行 ignore 规则，也不下载
 externals；仅存在于 external 归档中的文件没有可索引的本地 source。
 
 `gF` 使用相同的解析器，并额外识别 `path:line` 和 `path:line:column`。没有位置后缀时，
@@ -292,8 +293,8 @@ diagnostics.enabled 后仍能使用。编辑期间保留旧高亮，并由 extma
 当前渲染未执行的静态文本使用 Comment 高亮，模板 action 保留 gotmpl 高亮；循环体
 采用第一次执行的颜色，即使后续执行落在不同语法上下文。define 正文没有宿主颜色
 投射，需要高亮正文时可使用 injection。非空 block 正文按普通文本映射。第一次成功渲染前可能没有宿主颜色；高亮会
-执行模板函数，也可能调用密码助手。暂不映射 LSP semantic tokens、
-conceal_lines 和拼写导航。没有宿主 parser 时保留 Vim syntax 回退。
+执行模板函数，也可能调用密码助手。不映射 conceal_lines 和拼写导航。
+可通过 |vimoi.lsp| 单独开启宿主 LSP semantic tokens。没有宿主 parser 时保留 Vim syntax 回退。
 设置 highlight.mode = "injection" 可恢复宿主 injection。
 设置 highlight.mode = "disabled" 可关闭宿主高亮，包括 Vim syntax 回退；模板 action
 保留 gotmpl 高亮和背景。此选项不影响 diagnostics 和 source map。
@@ -481,6 +482,11 @@ init 模板及 diff_buffers 跳过此校验。
 仅存在于 external 归档中的文件及含换行的文件名不在索引范围内。
 监听遗漏时使用 :VimoiRefresh；参见 |vimoi-limitations|。
 
+LSP 目标查找、补全路径提示以及 gf 的“优先找 source”探测复用最近一次完整路径索引，
+查空不重扫 source 目录。启动或缓存失效后的首次查询只建一次索引，空索引也会保留。
+新加 source 可能暂时漏查；可用 :VimoiRefresh，或由其他严格查询发现它。
+打开 source、渲染、toggle 和 diff 仍在查空时严格重建索引。
+
 ==============================================================================
 异步任务与取消                                              *vimoi-jobs*
 
@@ -656,6 +662,13 @@ highlight.mode 见 |vimoi-highlighting|。
     也可调用
     `require("vimoi.api").cancel_command()`。没有运行中的命令时不做任何事。
 
+                                                          *:VimoiLsp*
+:VimoiLsp {feature}
+    在模板 source 调用宿主 LSP 功能，Tab 补全功能名，不增加默认按键。
+    参见 |vimoi.lsp|。
+    :VimoiLsp inlay_hint 和 :VimoiLsp semantic_tokens 开启持续更新的装饰；
+    使用 :VimoiLsp! 加相同功能名关闭。
+
                                                           *:VimoiFormat*
 :VimoiFormat
     使用 setup.format 默认值（参见 |vimoi.api.format()|）；以下描述默认只整理 gotmpl
@@ -785,16 +798,141 @@ require("vimoi.api").hover({opts})
     opts 沿用原生 hover 浮窗选项，包括 border、silent；浮窗属于 source，不直接用
     output 范围高亮源码。不修改文本，返回 nil。模板 source 默认将 K 映射到此接口；已有用户映射或自定义
     keywordprg 时保留原生行为。keymaps.hover = false 可关闭，也可配置其他按键。
-    若需自定义跨文件类型的 K： >lua
+    需要同时支持普通 buffer 的映射时，参见 |vimoi-lsp-keymaps|。
 
-    vim.keymap.set("n", "K", function()
-      if vim.bo.filetype == "gotmpl" then
-        require("vimoi.api").hover()
-      else
-        vim.lsp.buf.hover()
-      end
-    end, { desc = "Hover Documentation" })
+                                                              *vimoi.lsp*
+require("vimoi.lsp")
+    Buffer 操作沿用对应 vim.lsp.buf 函数的名称和参数。普通 buffer 直接使用原生实现；
+    gotmpl 源码通过共享渲染 buffer 和 source map 工作。不额外增加默认按键。
+    可选择直接映射（|vimoi-lsp-keymaps|），或由用户配置覆盖原生入口（|vimoi-lsp-override|）。
+
+                                         *vimoi.lsp.definition()*
+                                         *vimoi.lsp.declaration()*
+                                         *vimoi.lsp.type_definition()*
+                                         *vimoi.lsp.implementation()*
+    definition(opts)、declaration(opts)、type_definition(opts)、implementation(opts)
+    opts 支持原生 on_list、loclist 和 reuse_win。单个位置直接跳转，多个位置使用
+    quickfix，loclist = true 时使用当前窗口的位置列表。
+    on_list 接收 { items, title, context }。
+
+                                         *vimoi.lsp.references()*
+    references(context, opts)
+    context 使用 includeDeclaration，省略时默认 true。opts 支持 on_list 和 loclist，
+    与 `vim.lsp.buf.references()` 一致。只有一个引用时也打开结果列表。
+
+                                         *vimoi.lsp.document_symbol()*
+    document_symbol(opts)
+    opts 支持 on_list 和 loclist，默认使用位置列表。
+
+                                         *vimoi.lsp.hover()*
+                                         *vimoi.lsp.signature_help()*
+    hover(opts)、signature_help(opts)
+    接受原生浮窗选项。模板 hover 还可预览 tag 输出，参见 |vimoi.api.hover()|。
+
+                                         *vimoi.lsp.document_highlight()*
+                                         *vimoi.lsp.clear_references()*
+    document_highlight()、clear_references()
+    高亮在下一次移动光标、修改文本或离开 buffer 时清除；clear_references() 可立即清除。
+
+                                         *vimoi.lsp.rename()*
+    rename(new_name, opts)
+    new_name 为 nil 时输入名称。opts 支持 name、filter(client) 和 bufnr。
+    多个匹配的服务器使用选择器，遵循 prepareRename。
+
+                                         *vimoi.lsp.code_action()*
+    code_action(opts)
+    接受原生 context、filter(action, client_id)、apply 和 range 选项。
+    context 支持 only、triggerKind 和 diagnostics。显式 diagnostics 使用各 client
+    编码下的 source 坐标；省略时从 output 获取诊断。
+    range 使用 mark 索引：行从 1 开始，列是从 0 开始的字节偏移；遵循原生
+    inclusive/exclusive 选区规则，visual 模式默认使用当前选区。
+    选区必须连续映射到静态 output。
+
+    位置查询使用静态文本第一次执行的位置；生成内容、未执行分支和不连续结果没有
+    精确宿主位置。当前渲染 buffer 的结果直接映射回 source；其他渲染 buffer 使用其当前
+    source 映射。对于受管理的磁盘 target（包括当前 source 的 target），只有 source
+    当前渲染结果、已加载 target 文本和 target 磁盘内容全部一致，且范围可精确映射时，
+    才跳到 source。检查包括 source 未保存的编辑；普通非模板 source 则直接比较文本。
+    匹配和不匹配的比较结果会复用，直到 buffer 版本、渲染结果或 target 文件状态变化；
+    :VimoiRefresh 也会清空这些结果。
+    目标模板通过共享会话异步渲染；比较、渲染或映射失败时保留 target 位置。
+    未管理的文件按原生行为打开。source 查找使用路径缓存；新 source 漏查时使用
+    :VimoiRefresh。重复结果去重。
+    符号使用 selection 位置，因此声明整体跨模板标签时仍可跳转。
+    查询需要当前渲染结果；source、上下文或光标变化后丢弃旧响应。
+    silent = true 不显示提示信息。
+
+    Code action 和 rename 复用原子模板写回：一次 undo 恢复一项编辑的全部源码修改，
+    任何修改无法映射时整项拒绝。跨文件编辑及文件创建、重命名、删除在修改前拒绝。
+    不自动保存或 apply。服务器命令执行期间也可请求写回；其他文件保留原生行为。
+    多次 workspace edit 请求不构成一项事务，不支持需要客户端扩展的命令。
+    action 的 command 在其 edit 写回并完成渲染后执行。
+
+                                         *vimoi.lsp.inlay_hint.enable()*
+                                         *vimoi.lsp.inlay_hint.is_enabled()*
+                                         *vimoi.lsp.semantic_tokens.enable()*
+                                         *vimoi.lsp.semantic_tokens.is_enabled()*
+    inlay_hint.enable(enable, filter)、semantic_tokens.enable(enable, filter)
+    inlay_hint.is_enabled(filter)、semantic_tokens.is_enabled(filter)
+    可选模板装饰，默认关闭。enable 默认 true，filter.bufnr 指定 source buffer，
+    省略或为 0 时使用当前 buffer。这两个控制接口按 buffer 工作；省略 filter 时也不会
+    像原生全局 enable 那样改变其他 buffer。
+    渲染或 LSP 绑定变化后自动刷新，再次调用 enable 也可刷新；关闭时取消请求并清理。
+    更改 filetype 或销毁 source 释放状态。等待结果时保留旧装饰，忽略生成内容并去重循环。
+    Hints 仅显示 label，不提供链接、tooltip、resolve 或 hint 编辑。
+    语义 token 使用宿主 filetype 的 @lsp 高亮组，需要 semanticTokens/full。
+
+                                                    *vimoi-lsp-keymaps*
+    直接调用与映射
+    将已有 LSP 按键从 vim.lsp.buf 改为 vimoi.lsp，普通 buffer 仍使用原生 LSP。
+    把这些映射放到现有按键配置处；已有 buffer-local 映射优先级更高，也需在那里修改。
+    下列键位仅为示例，插件不会自动安装： >lua
+    local lsp = require("vimoi.lsp")
+    vim.keymap.set("n", "K", lsp.hover)
+    vim.keymap.set("n", "gd", lsp.definition)
+    vim.keymap.set("n", "gD", lsp.declaration)
+    vim.keymap.set("n", "grt", lsp.type_definition)
+    vim.keymap.set("n", "gri", lsp.implementation)
+    vim.keymap.set("n", "grr", lsp.references)
+    vim.keymap.set("n", "grn", lsp.rename)
+    vim.keymap.set({ "n", "x" }, "gra", lsp.code_action)
+    vim.keymap.set("n", "gO", lsp.document_symbol)
+    vim.keymap.set("i", "<C-s>", lsp.signature_help)
 <
+    已有的符号高亮 autocmd 同样可调用 lsp.document_highlight 和 lsp.clear_references。
+    模板格式化继续使用 |vimoi.api.format()|。
+
+                                                    *vimoi-lsp-override*
+    可选的 vim.lsp.buf 劫持
+    这里只提供配置示例，不提供插件开关。在 Vimoi 可用之后、映射或插件保存原生函数引用
+    之前执行一次，具体时机由用户根据配置安排。已经保存的引用仍调用旧函数，后续替换也
+    可能覆盖此包装；插件不自动重映射或安装加载钩子： >lua
+    local vimoilsp = require("vimoi.lsp")
+    for _, name in ipairs({
+      "hover", "definition", "declaration", "type_definition", "implementation",
+      "references", "rename", "code_action", "signature_help",
+      "document_symbol", "document_highlight",
+    }) do
+      local native = vim.lsp.buf[name]
+      local projected = vimoilsp[name]
+      vim.lsp.buf[name] = function(...)
+        local index = (name == "rename" or name == "references") and 2 or 1
+        local opts = select(index, ...)
+        local buf = type(opts) == "table" and opts.bufnr or 0
+        if vim.bo[buf].filetype == "gotmpl" then
+          return projected(...)
+        end
+        return native(...)
+      end
+    end
+<
+    gotmpl 判断让普通调用使用保存的原生函数。不要把 vimoi.lsp 函数直接赋给
+    vim.lsp.buf，否则其普通 buffer 回退会递归。clear_references 保留原生实现，
+    因为它已能清理当前 buffer。格式化、inlay hints、semantic tokens 和直接通过
+    client 发送的请求不在此劫持范围内。
+
+    宿主查询发出请求后返回取消函数；rename 和装饰调用返回 nil。
+    格式化仍通过 |vimoi.api.format()| 配置，不提供原生 format 的别名。
 
                                          *vimoi.api.format()*
 require("vimoi.api").format({opts})

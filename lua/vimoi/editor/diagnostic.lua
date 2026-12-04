@@ -4,6 +4,7 @@ local namespace = vim.api.nvim_create_namespace("vimoi-diagnostics")
 
 local sessions = require("vimoi.render")
 local source_map = require("vimoi.render.source_map")
+local positions = require("vimoi.editor.lsp_position")
 
 local host_namespace = vim.api.nvim_create_namespace("vimoi-host-diagnostics")
 
@@ -44,24 +45,7 @@ local function project(map, diagnostics, filetype)
     if first_line and last_line then
       local first = math.min(first_line + diagnostic.col, map.output_size)
       local last = math.max(first, math.min(last_line + (diagnostic.end_col or diagnostic.col), map.output_size))
-      local source_first, source_last
-      local generated = false
-      for region in require("vimoi.render.source_map").regions(map, first, last) do
-        local a, b = region.output_range.start_byte, region.output_range.end_byte
-        local overlaps = first < b and last > a
-          or (first == last and first >= a and (first < b or first == map.output_size and first == b and a < b))
-        if overlaps and region.kind ~= "ambiguous" then
-          local start_byte, end_byte = region.source.start_byte, region.source.end_byte
-          if region.kind == "static" or region.kind == "repeated" then
-            start_byte = start_byte + math.max(first - a, 0)
-            end_byte = region.source.start_byte + math.min(last - a, b - a)
-          else
-            generated = true
-          end
-          source_first = math.min(source_first or start_byte, start_byte)
-          source_last = math.max(source_last or end_byte, end_byte)
-        end
-      end
+      local source_first, source_last, generated = positions.project(map, first, last, true)
       if source_first and source_last then
         if source_first == map.source_size and map.source_eol then
           source_first = math.max(source_first - 1, 0)

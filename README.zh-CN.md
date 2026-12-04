@@ -141,6 +141,7 @@ chezmoi merge ~/.bashrc
 | [补全](#补全) | 模板数据、函数、变量、路径、块 snippet，以及宿主 LSP 候选 |
 | [诊断](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#vimoi-diagnostics) | 将宿主 LSP 和 nvim-lint 的诊断映射回模板 |
 | [Hover](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#vimoi.api.hover%28%29) | 按 `K` 查看宿主语言文档或模板标签的渲染结果 |
+| [LSP 操作](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#vimoi.lsp) | 在模板源码运行 `:VimoiLsp code_action`，Tab 补全其他宿主语言操作；完整配置见 help |
 
 Vimoi 复用已有的 Treesitter parser、LSP 服务器和 linter 配置，无需为模板单独配置语言服务器。补全可以通过 [blink.cmp](#补全) 接入，宿主语言工具基于当前模板的渲染结果工作。
 

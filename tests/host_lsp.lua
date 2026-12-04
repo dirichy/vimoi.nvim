@@ -101,8 +101,53 @@ completion_source:execute({}, vim.deepcopy(candidate), function() end, function(
   vim.lsp.util.apply_text_edits({ candidate.textEdit }, buf, "utf-8")
 end)
 assert(applied and util.buffer_text(buf):find("math.abs", 1, true), util.buffer_text(buf))
+
+-- Query and rename through the public source entry using this same client.
+source = "{{ if true }}local function greet(value) return value end\nprint(greet(1)){{ end }}\n"
+util.set_buffer_text(buf, source)
+state = sessions.update(buf, assert(await(source_map.trace, source)))
+vim.api.nvim_win_set_cursor(0, { 2, 8 })
+local definition, references
+local actions = require("vimoi.lsp")
+assert(
+  vim.wait(10000, function()
+    if definition and references then
+      return true
+    end
+    if not definition then
+      actions.definition({
+        silent = true,
+        on_list = function(list)
+          definition = list.items
+        end,
+      })
+    end
+    if not references then
+      actions.references(nil, {
+        silent = true,
+        on_list = function(list)
+          references = list.items
+        end,
+      })
+    end
+    return false
+  end, 100),
+  "Lua LSP did not return mapped definition/references"
+)
+assert(#definition == 1 and definition[1].lnum == 1 and definition[1].col == #"{{ if true }}local function " + 1)
+assert(#references == 2)
+actions.rename("welcome")
+assert(
+  vim.wait(10000, function()
+    return util.buffer_text(buf):find("function welcome(value)", 1, true) ~= nil
+  end, 10),
+  "Lua LSP rename did not write back"
+)
+assert(
+  util.buffer_text(buf) == "{{ if true }}local function welcome(value) return value end\nprint(welcome(1)){{ end }}\n"
+)
 client:stop(true)
 vim.fn.delete(root, "rf")
 print(
-  "Real Lua LSP: rendered formatting, source-position hover and blink completion with native client attachment retained"
+  "Real Lua LSP: formatting, hover, completion, definition, references and rename through one persistent output client"
 )

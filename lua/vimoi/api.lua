@@ -192,6 +192,22 @@ end
 ---Register commands and global entry mappings during plugin setup.
 ---@private
 M.register = require("vimoi.core.util").once(function()
+  vim.api.nvim_create_user_command("VimoiLsp", function(args)
+    local lsp = require("vimoi.lsp")
+    if args.args == "inlay_hint" or args.args == "semantic_tokens" then
+      lsp[args.args].enable(not args.bang)
+    else
+      assert(type(lsp[args.args]) == "function", "unsupported host LSP feature: " .. args.args)
+      lsp[args.args]()
+    end
+  end, {
+    nargs = 1,
+    bang = true,
+    complete = function()
+      return require("vimoi.editor.lsp").features
+    end,
+    desc = "Run a host LSP feature at the template source cursor",
+  })
   vim.api.nvim_create_user_command("VimoiFormat", function()
     M.format()
   end, { desc = "Format the current buffer, preserving template expressions" })
