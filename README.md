@@ -46,6 +46,33 @@ Editing Lua, Shell or Python inside a template does not mean giving up your exis
 
 These features reuse your existing Tree-sitter parsers, LSP servers and linter configuration. You do not need a separate language-tool configuration for templates.
 
+### LSP Mappings
+
+Keep your existing host-language LSP configuration; do not add `gotmpl` to the server's filetypes. For template actions, we recommend buffer-local mappings that call `vimoi.lsp`. Add this after Vimoi has loaded, before opening templates:
+
+```lua
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "gotmpl",
+  callback = function(ev)
+    local lsp = require("vimoi.lsp")
+    local opts = { buffer = ev.buf }
+
+    vim.keymap.set("n", "K", lsp.hover, opts)
+    vim.keymap.set("n", "gd", lsp.definition, opts)
+    vim.keymap.set("n", "gD", lsp.declaration, opts)
+    vim.keymap.set("n", "grt", lsp.type_definition, opts)
+    vim.keymap.set("n", "gri", lsp.implementation, opts)
+    vim.keymap.set("n", "grr", lsp.references, opts)
+    vim.keymap.set("n", "grn", lsp.rename, opts)
+    vim.keymap.set({ "n", "x" }, "gra", lsp.code_action, opts)
+    vim.keymap.set("n", "gO", lsp.document_symbol, opts)
+    vim.keymap.set("i", "<C-s>", lsp.signature_help, opts)
+  end,
+})
+```
+
+These mappings apply only to `gotmpl` buffers and override global mappings for those keys. Use `FileType` rather than `LspAttach`: the host LSP attaches to the rendered buffer. Adjust the keys to match your configuration; see [:help vimoi.lsp](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#vimoi.lsp) for available actions and options.
+
 ### Formatting
 
 Use [:VimoiFormat](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#%3AVimoiFormat) to arrange template-tag indentation and structure.

@@ -145,6 +145,33 @@ chezmoi merge ~/.bashrc
 
 Vimoi 复用已有的 Treesitter parser、LSP 服务器和 linter 配置，无需为模板单独配置语言服务器。补全可以通过 [blink.cmp](#补全) 接入，宿主语言工具基于当前模板的渲染结果工作。
 
+### LSP 按键
+
+沿用现有宿主语言 LSP 配置，无须给服务器的 filetypes 增加 `gotmpl`。模板操作推荐使用调用 `vimoi.lsp` 的 buffer-local 映射。在 Vimoi 加载后、打开模板前添加：
+
+```lua
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "gotmpl",
+  callback = function(ev)
+    local lsp = require("vimoi.lsp")
+    local opts = { buffer = ev.buf }
+
+    vim.keymap.set("n", "K", lsp.hover, opts)
+    vim.keymap.set("n", "gd", lsp.definition, opts)
+    vim.keymap.set("n", "gD", lsp.declaration, opts)
+    vim.keymap.set("n", "grt", lsp.type_definition, opts)
+    vim.keymap.set("n", "gri", lsp.implementation, opts)
+    vim.keymap.set("n", "grr", lsp.references, opts)
+    vim.keymap.set("n", "grn", lsp.rename, opts)
+    vim.keymap.set({ "n", "x" }, "gra", lsp.code_action, opts)
+    vim.keymap.set("n", "gO", lsp.document_symbol, opts)
+    vim.keymap.set("i", "<C-s>", lsp.signature_help, opts)
+  end,
+})
+```
+
+这些映射只作用于 `gotmpl` buffer，并覆盖相同按键的全局映射。使用 `FileType` 而非 `LspAttach`，因为宿主 LSP 绑定在渲染 buffer 上。按键可按个人习惯调整；完整操作及参数见 [:help vimoi.lsp](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#vimoi.lsp)。
+
 ### 格式化
 
 [:VimoiFormat](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#%3AVimoiFormat) 默认整理模板标签的缩进和结构。
