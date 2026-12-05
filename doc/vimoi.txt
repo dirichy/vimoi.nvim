@@ -3,48 +3,33 @@
 ==============================================================================
 CONTENTS                                                      *vimoi-contents*
 
-1. Introduction .............................................. |vimoi-intro|
- 2. Requirements and installation .............................
- |vimoi-requirements|
- 3. Quick start ...............................................
- |vimoi-quickstart|
- 4. File selection and navigation .............................
- |vimoi-navigation|
- 5. Template diff .............................................
- |vimoi-template-diff|
- 6. Merge and write-back ...................................... |vimoi-merge|
- 7. Live preview ..............................................
- |vimoi-preview|
- 8. Filetypes and syntax highlighting .........................
- |vimoi-highlighting|
- 9. Diagnostics ...............................................
- |vimoi-diagnostics|
-10. Completion ................................................
-|vimoi-completion|
-11. Hover ..................................................... |vimoi-hover|
-12. Formatting ................................................
-|vimoi-formatting|
-13. Rendering, caching and refresh ............................
-|vimoi-rendering|
-14. Asynchronous tasks and cancellation ....................... |vimoi-jobs|
-15. Setup ..................................................... |vimoi-setup|
-16. Commands ..................................................
-|vimoi-commands|
-17. Keymaps ...................................................
-|vimoi-keymaps|
-18. Lua API ................................................... |vimoi-api|
-19. Limitations ...............................................
-|vimoi-limitations|
-20. Troubleshooting ...........................................
-|vimoi-troubleshooting|
+ 1. Introduction ............................................... |vimoi-intro|
+ 2. Requirements and installation ....................... |vimoi-requirements|
+ 3. Quick start ........................................... |vimoi-quickstart|
+ 4. File selection and navigation ......................... |vimoi-navigation|
+ 5. Template diff ...................................... |vimoi-template-diff|
+ 6. Merge and write-back ....................................... |vimoi-merge|
+ 7. Live preview ............................................. |vimoi-preview|
+ 8. Filetypes and syntax highlighting ................... |vimoi-highlighting|
+ 9. Diagnostics .......................................... |vimoi-diagnostics|
+10. Completion ............................................ |vimoi-completion|
+11. Hover ...................................................... |vimoi-hover|
+12. Formatting ............................................ |vimoi-formatting|
+13. Rendering, caching and refresh ......................... |vimoi-rendering|
+14. Asynchronous tasks and cancellation ......................... |vimoi-jobs|
+15. Setup ...................................................... |vimoi-setup|
+16. Commands ................................................ |vimoi-commands|
+17. Keymaps .................................................. |vimoi-keymaps|
+18. Lua API ...................................................... |vimoi-api|
+19. Limitations .......................................... |vimoi-limitations|
+20. Troubleshooting .................................. |vimoi-troubleshooting|
 
 ==============================================================================
 INTRODUCTION                                                     *vimoi-intro*
 
 Vimoi provides template-aware editing for chezmoi in Neovim. Edit templates
 with host-language highlighting, completion, diagnostics, hover and
-formatting,
-and merge changes between templates and actual files.
+formatting, and merge changes between templates and actual files.
 
 This help uses the following terms:
     source         A file in chezmoi's source state, including templates.
@@ -72,15 +57,14 @@ require the parser. An unavailable parser enables the fallback; syntax errors
 are still reported.
 
 Tested on Linux with Neovim 0.11.5 / 0.12.6 and chezmoi 2.73.3. Other
-platforms
-have not been verified.
+platforms have not been verified.
 
 Install `dirichy/vimoi.nvim` with your plugin manager. For lazy.nvim: >lua
 
     { "dirichy/vimoi.nvim", lazy = false, opts = {} }
 <
-Call setup from your Neovim configuration to configure paths, commands,
-and buffer integrations: >lua
+Call setup from your Neovim configuration to configure paths, commands, and
+buffer integrations: >lua
 
     require("vimoi").setup()
 <
@@ -90,12 +74,11 @@ QUICK START                                                 *vimoi-quickstart*
 
 Run :VimoiFiles to choose a managed file and open its source. Use :VimoiToggle
 to switch sides, :VimoiDiff to compare them, or :VimoiPreview to view the
-output
-of an unsaved template.
+output of an unsaved template.
 
 In a template diff, do/dp get or put the current hunk; dO/dP transfer all
-hunks.
-These operations do not save files or run chezmoi apply. See |vimoi-merge|.
+hunks. These operations do not save files or run chezmoi apply. See
+|vimoi-merge|.
 
 For language tools, see |vimoi-completion|, |vimoi-diagnostics| and
 |vimoi-formatting|.
@@ -103,8 +86,8 @@ For language tools, see |vimoi-completion|, |vimoi-diagnostics| and
 ==============================================================================
 FILE SELECTION AND NAVIGATION                               *vimoi-navigation*
 
-Use |:VimoiToggle| to switch between source and target, without
-opening a diff, rendering, saving, or applying changes.
+Use |:VimoiToggle| to switch between source and target, without opening a
+diff, rendering, saving, or applying changes.
 
 vimoi.nvim installs a buffer-local `gf` mapping in Go templates,
 `.chezmoitemplates`, and special path-list files. Relative paths use the same
@@ -123,13 +106,12 @@ glob or template name has multiple matches, |vim.ui.select()| chooses the
 destination. When the text is not a recognized chezmoi path, or no matching
 file exists, the mapping falls back to Neovim's original `gf` behavior.
 
-Paths resolved in the destination directory use the shared local path index.
-A target found in that index opens its local source by default; otherwise the
+Paths resolved in the destination directory use the shared local path index. A
+target found in that index opens its local source by default; otherwise the
 destination path is used. These source-preference probes do not rebuild the
-index on a miss. Use :VimoiRefresh to discover newly added sources. Path lookup does not
-evaluate
-ignore rules or fetch externals; archive-only external entries have no indexed
-local source file.
+index on a miss. Use :VimoiRefresh to discover newly added sources. Path
+lookup does not evaluate ignore rules or fetch externals; archive-only
+external entries have no indexed local source file.
 
 The `gF` mapping uses the same resolver and additionally recognizes
 `path:line` and `path:line:column`. Without a location suffix it behaves like
@@ -137,36 +119,30 @@ the enhanced `gf`. Each mapping can be configured or disabled independently.
 
 Optional vim-matchup integration uses the bundled gotmpl matchup query. With
 vim-matchup's Tree-sitter matching enabled, % follows if/else/end, range,
-with,
-define and block, including trim markers and else chains. vimoi does not map %
-itself; without vim-matchup its native behavior is unchanged.
+with, define and block, including trim markers and else chains. vimoi does not
+map % itself; without vim-matchup its native behavior is unchanged.
 
 ==============================================================================
 TEMPLATE DIFF                                            *vimoi-template-diff*
 
 Template diff uses Neovim's native diff highlights, filler lines,
 foldmethod=diff and [c / ]c navigation. Differences are calculated from
-rendered
-output and projected onto source, so template expressions are not marked as
-changes merely because their source and output differ.
+rendered output and projected onto source, so template expressions are not
+marked as changes merely because their source and output differ.
 
 The two windows synchronize their cursors, viewports and folds using the
-source
-mapping. Buffer-local fold mappings are:
+source mapping. Buffer-local fold mappings are:
 
     zo  zc  za  zO  zC  zA  zR  zM
 
 With 'cursorline' enabled and focus in source, a mapping covering several
-target
-rows highlights all of them with CursorLine and places the target cursor on
-the
-middle row. Repeated output selects its first execution. Separate mappings are
-not combined. Viewports preserve a logical line offset; folds, wrapping and
-file
-edges follow native Neovim behavior, rather than exact screen-row alignment.
-Number-only 'cursorlineopt' and Visual mode do not add target backgrounds.
-Action and cursor-line backgrounds follow native highlight priorities, without
-blending colors. Preview uses the same behavior.
+target rows highlights all of them with CursorLine and places the target
+cursor on the middle row. Repeated output selects its first execution.
+Separate mappings are not combined. Viewports preserve a logical line offset;
+folds, wrapping and file edges follow native Neovim behavior, rather than
+exact screen-row alignment. Number-only 'cursorlineopt' and Visual mode do not
+add target backgrounds. Action and cursor-line backgrounds follow native
+highlight priorities, without blending colors. Preview uses the same behavior.
 
 Snacks smooth scrolling is disabled for the participating buffers while views
 are open and restored after their last view closes. This keeps animated scroll
@@ -174,22 +150,21 @@ positions from disrupting synchronization.
 
 Opening first shows editable source/target windows with a rendering hint, then
 renders asynchronously, including optional cat validation. You can edit,
-switch
-tabs or close windows while waiting; completion does not take focus. Changed
-source or context retries the render; closing or replacing windows discards
-old
-results. Native diff, folds and merging start after rendering succeeds. Errors
-leave buffers open without a plain template-versus-target diff.
+switch tabs or close windows while waiting; completion does not take focus.
+Changed source or context retries the render; closing or replacing windows
+discards old results. Native diff, folds and merging start after rendering
+succeeds. Errors leave buffers open without a plain template-versus-target
+diff.
 
 Repeated opens and diff/preview switches reuse the visible windows. After
 rendering succeeds, switching a diff window to another buffer (for example
 with gf) preserves the comparison. Returning with CTRL-O restores native diff
-and Vimoi mappings. Closing windows follows native 'diffopt' closeoff behavior;
-unloading either compared buffer ends the comparison. Preview still stops
-when either window is closed or replaced. Target-only edits do not execute
-the template again. Merges apply local edits with one undo step per operation.
-Native text undo does not restore 'endofline'. Plain files use native two-file
-diff, including scrollbind, cursorbind, do and dp.
+and Vimoi mappings. Closing windows follows native 'diffopt' closeoff
+behavior; unloading either compared buffer ends the comparison. Preview still
+stops when either window is closed or replaced. Target-only edits do not
+execute the template again. Merges apply local edits with one undo step per
+operation. Native text undo does not restore 'endofline'. Plain files use
+native two-file diff, including scrollbind, cursorbind, do and dp.
 
 ==============================================================================
 MERGE AND WRITE-BACK                                             *vimoi-merge*
@@ -201,8 +176,7 @@ In a template diff, place the cursor on a changed hunk and use:
 
 Getting target changes into source writes identifiable static content while
 preserving template expressions. Dynamic, repeated or unresolvable output
-needs
-manual editing. Ambiguous placements follow the selected merge mode.
+needs manual editing. Ambiguous placements follow the selected merge mode.
 
 Merge modes                                                *vimoi-merge-modes*
 
@@ -215,7 +189,8 @@ Single-hunk and all-hunk write-back default to interactive:
                  no picker or quickfix.
 
 Modes govern target changes written back to source. Transfers of rendered text
-into target copy the corresponding content directly. Override mode per call: >lua
+into target copy the corresponding content directly. Override mode per call:
+>lua
     require("vimoi.api").get_hunk({ mode = "atomic" })
 <
 Host-format write-back uses these same modes but defaults to atomic; see
@@ -231,58 +206,51 @@ For example: >gotmpl
 A new line at the end of this output can belong inside or after the block.
 Matching output with today's data does not guarantee the same behavior with
 other data, so Vimoi leaves the decision to you. Literal {{ inserted into
-source
-is escaped to keep it from becoming a template action.
+source is escaped to keep it from becoming a template action.
 
-For the opposite direction, use dp or :VimoiDiffPut in the source window,
-or do or :VimoiDiffGet in the target window. The selected hunk is copied from
+For the opposite direction, use dp or :VimoiDiffPut in the source window, or
+do or :VimoiDiffGet in the target window. The selected hunk is copied from
 rendered output, including dynamic values and loop expansion, into target;
 source template text is never copied literally. Other target hunks remain
 untouched. Writes are local, support undo/redo, and never save either file.
 `keymaps.diff_get` and `keymaps.diff_put` configure do and dp on both sides.
 `dO` / `dP` get/put all hunks; configure them with keymaps.diff_get_all and
 keymaps.diff_put_all. They follow the same focused-window scope and
-restoration
-as do/dp; previews do not install them. Native plain-file diffs use the
-commands.
-These semantics require the mappings or plugin commands. Native :diffget,
+restoration as do/dp; previews do not install them. Native plain-file diffs
+use the commands. These semantics require the mappings or plugin commands.
+Native :diffget,
 :diffput, and normal! bypass them and still copy raw template source.
 
 Whenever put, get, or template static write-back needs rendering (initial
-render or stale source map), it opens a focused waiting window and
-continues asynchronously. Press q, <Esc>, or <C-c>, close the window, or leave
-it to cancel the merge. Put/get retain
-the line where they were requested. Changes to either buffer or the render
-context
-while waiting or choosing a placement also cancel the request. Closing or
-replacing the session invalidates outstanding choices. Rendering does not
-block
-the editor event loop; cancellation leaves both buffers untouched by the
-merge.
+render or stale source map), it opens a focused waiting window and continues
+asynchronously. Press q, <Esc>, or <C-c>, close the window, or leave it to
+cancel the merge. Put/get retain the line where they were requested. Changes
+to either buffer or the render context while waiting or choosing a placement
+also cancel the request. Closing or replacing the session invalidates
+outstanding choices. Rendering does not block the editor event loop;
+cancellation leaves both buffers untouched by the merge.
 
-Choices use a centered panel showing the source buffer, with inline labels
-(a, s, d, ...) at candidate positions. Press a label to choose, or <Esc>/<C-c>
-to skip. The header previews up to four lines, 80 characters per line.
-Before each choice, Vimoi locates the target hunk and opens its folds.
-Quickfix entries show source positions and reasons for unresolved edits;
-<Enter> jumps to one, and :cnext / :cprev move through the list.
+Choices use a centered panel showing the source buffer, with inline labels (a,
+s, d, ...) at candidate positions. Press a label to choose, or <Esc>/<C-c> to
+skip. The header previews up to four lines, 80 characters per line. Before
+each choice, Vimoi locates the target hunk and opens its folds. Quickfix
+entries show source positions and reasons for unresolved edits; <Enter> jumps
+to one, and :cnext / :cprev move through the list.
 
 For plain files, do and dp retain their native Neovim meanings.
 
 At an `if`, `range`, or `with` boundary, inserting before or after the
-template
-action can render identically now but behave differently later. The selector
-shows those finite possibilities; an empty `if` can have positions before,
-inside, and after the block. Inline actions use the same placement inference.
-Insertions inside one literal slot remain automatic.
-An inline addition such as `ooo` becoming `ooouuu` is recognized as an
-insertion even when the line-level diff reports a replacement. If it borders
-a control action, the same candidate selection applies.
-Removing or replacing inline bytes is applied directly when the old bytes map
-to one non-repeated literal slot. If distinct slots can explain the same
-edit, the source position is selected interactively.
-Several independent inline additions, deletions, and replacements in one
-hunk are located separately and committed together.
+template action can render identically now but behave differently later. The
+selector shows those finite possibilities; an empty `if` can have positions
+before, inside, and after the block. Inline actions use the same placement
+inference. Insertions inside one literal slot remain automatic. An inline
+addition such as `ooo` becoming `ooouuu` is recognized as an insertion even
+when the line-level diff reports a replacement. If it borders a control
+action, the same candidate selection applies. Removing or replacing inline
+bytes is applied directly when the old bytes map to one non-repeated literal
+slot. If distinct slots can explain the same edit, the source position is
+selected interactively. Several independent inline additions, deletions, and
+replacements in one hunk are located separately and committed together.
 
 OPEN FROM CHEZMOI MERGE                                  *vimoi-chezmoi-merge*
 
@@ -312,11 +280,10 @@ For `.chezmoi.toml.tmpl` in the source directory, use: >gotmpl
     ]
 <
 The .tmpl version preserves literal placeholders for expansion when merge
-runs;
-do not put it directly in .toml. Run `chezmoi merge ~/.bashrc` to compare
-source
-and target. Write the buffers you want to keep, then quit with :qa. If the CLI
-uses --config, set the plugin's chezmoi_config_path to the same file.
+runs; do not put it directly in .toml. Run `chezmoi merge ~/.bashrc` to
+compare source and target. Write the buffers you want to keep, then quit with
+:qa. If the CLI uses --config, set the plugin's chezmoi_config_path to the
+same file.
 
 ==============================================================================
 LIVE PREVIEW                                                   *vimoi-preview*
@@ -325,114 +292,92 @@ Use `:VimoiPreview` while editing a template, or pass an explicit source path.
 The source remains editable on the left; a temporary read-only buffer on the
 right displays its rendered output with the host filetype. Unnamed buffers and
 template fragments without a managed target are supported. No save, static
-write-back, or
-apply is performed. Init templates use `execute-template --init`, as in diff.
+write-back, or apply is performed. Init templates use `execute-template
+--init`, as in diff.
 
 Preview synchronizes cursor and scroll positions with source. It does not
-enable
-diff highlights, diff folds or merge mappings.
+enable diff highlights, diff folds or merge mappings.
 
-Parse/render errors retain the last successful output with a visible
-"Preview out of date" message. Editing the template retries and clears the
-message on success. A construction-check failure instead requires reopening
-the file or disabling validation; editing does not retry construction.
-Preview shares the session’s one-time construction check, including when no
-diff
-is open. The disk baseline is independent of edits to the previewed buffer.
-Other |vimoi-limitations| still apply.
+Parse/render errors retain the last successful output with a visible "Preview
+out of date" message. Editing the template retries and clears the message on
+success. A construction-check failure instead requires reopening the file or
+disabling validation; editing does not retry construction. Preview shares the
+session’s one-time construction check, including when no diff is open. The
+disk baseline is independent of edits to the previewed buffer. Other
+|vimoi-limitations| still apply.
 
 Invoking preview from either side of an active diff/preview uses its source.
 Repeated invocation refreshes and reuses the same pair; switching between diff
 and preview reuses two windows. Closing/replacing either preview window stops
-that view's
-synchronization. The output remains available to other views, highlighting and
-diagnostics while its source is loaded; unloading the source deletes it.
-Closing the last consumer cancels pending rendering.
+that view's synchronization. The output remains available to other views,
+highlighting and diagnostics while its source is loaded; unloading the source
+deletes it. Closing the last consumer cancels pending rendering.
 
 Watched data/include/config changes refresh open views automatically. Call
-|vimoi.api.refresh()| when a change or new directory was missed;
-there is no need to reopen preview. Set `split = "horizontal"` for stacked
-windows.
+|vimoi.api.refresh()| when a change or new directory was missed; there is no
+need to reopen preview. Set `split = "horizontal"` for stacked windows.
 
 ==============================================================================
 FILETYPES AND SYNTAX HIGHLIGHTING                         *vimoi-highlighting*
 
 Template sources use the `gotmpl` filetype. The default rendered highlighter
-parses
-complete output in the language inferred from the target filename and projects
-colors onto static source text, while preserving Go-template action
-highlighting.
-For ordinary templates inside the source directory, cached chezmoi path
-queries
-resolve the real target name: `dot_zshrc.tmpl` uses zsh even if the target
-does
-not exist. If resolution fails, detection falls back to the source name and
-contents. Special source files below retain their own host-language rules.
-Ordinary non-template managed sources also inherit the target's filetype, such
-as zsh for `dot_zshrc`, including Neovim's detection callback. Source-only
-files
-fall back to their own names; symlink sources retain their normal filetype.
-Vimoi files that are templates without a `.tmpl` suffix also use `gotmpl`:
-`.chezmoiignore`, `.chezmoiremove`,
-`.chezmoiexternal.{json,jsonc,toml,yaml,yml}`,
-and files below `.chezmoitemplates/` or `.chezmoiexternals/`.
-Automatic `gotmpl` detection applies only inside the configured chezmoi source
-directory; files elsewhere with the same names keep their normal filetype.
-The external file format determines its host language (for example, TOML for
-`.chezmoiexternal.toml`). Ignore and remove files reuse `gitignore`
-highlighting;
-this does not mean their pattern semantics are identical to Gitignore.
-For scripts, the shebang can refine the filename-derived host type: a
-`.sh.tmpl`
-file starting with `#!/usr/bin/env zsh` uses zsh rather than sh.
+parses complete output in the language inferred from the target filename and
+projects colors onto static source text, while preserving Go-template action
+highlighting. For ordinary templates inside the source directory, cached
+chezmoi path queries resolve the real target name: `dot_zshrc.tmpl` uses zsh
+even if the target does not exist. If resolution fails, detection falls back
+to the source name and contents. Special source files below retain their own
+host-language rules. Ordinary non-template managed sources also inherit the
+target's filetype, such as zsh for `dot_zshrc`, including Neovim's detection
+callback. Source-only files fall back to their own names; symlink sources
+retain their normal filetype. Vimoi files that are templates without a `.tmpl`
+suffix also use `gotmpl`: `.chezmoiignore`, `.chezmoiremove`,
+`.chezmoiexternal.{json,jsonc,toml,yaml,yml}`, and files below
+`.chezmoitemplates/` or `.chezmoiexternals/`. Automatic `gotmpl` detection
+applies only inside the configured chezmoi source directory; files elsewhere
+with the same names keep their normal filetype. The external file format
+determines its host language (for example, TOML for `.chezmoiexternal.toml`).
+Ignore and remove files reuse `gitignore` highlighting; this does not mean
+their pattern semantics are identical to Gitignore. For scripts, the shebang
+can refine the filename-derived host type: a `.sh.tmpl` file starting with
+`#!/usr/bin/env zsh` uses zsh rather than sh.
 
 If the host language has no Tree-sitter parser, host text falls back to Vim
 syntax, while the template retains its gotmpl filetype, parser and
-highlighting.
-For example, a shell template uses syntax/sh.vim for its host code. Template
-actions retain their basic syntax highlighting.
-Both highlighting paths give template actions the same configurable
-background;
-see |vimoi-setup|.
+highlighting. For example, a shell template uses syntax/sh.vim for its host
+code. Template actions retain their basic syntax highlighting. Both
+highlighting paths give template actions the same configurable background; see
+|vimoi-setup|.
 
 Injection-mode host highlighting is best effort. A template action may
-generate a
-required token, branches may contain individually incomplete statements, and
-loops may generate fragments. Tree-sitter cannot see the final rendered
-program, so injected regions can contain errors or inaccurate highlighting.
-This does not affect template parsing, source mapping, or chezmoi rendering.
-Rendered highlighting is enabled by default. To use host injections instead: >lua
+generate a required token, branches may contain individually incomplete
+statements, and loops may generate fragments. Tree-sitter cannot see the final
+rendered program, so injected regions can contain errors or inaccurate
+highlighting. This does not affect template parsing, source mapping, or
+chezmoi rendering. Rendered highlighting is enabled by default. To use host
+injections instead: >lua
     require("vimoi").setup({ highlight = { mode = "injection" } })
 <
 Rendered mode uses native host Tree-sitter captures or Vim syntax groups on
 complete output, projecting visible literal ranges onto source. Template
-actions retain
-gotmpl highlighting. Rendering shares the asynchronous cache with diagnostics
-and
-views, and still runs when diagnostics.enabled is false. Persistent highlights
-follow source edits while rendering is pending; successful results replace
-them.
-Temporary template errors retain the last successful colors. Literal text not
-executed in the current
-render uses Comment; template actions retain gotmpl highlighting. Loop bodies
-use
-their first execution, even when later executions have different syntax
-contexts.
+actions retain gotmpl highlighting. Rendering shares the asynchronous cache
+with diagnostics and views, and still runs when diagnostics.enabled is false.
+Persistent highlights follow source edits while rendering is pending;
+successful results replace them. Temporary template errors retain the last
+successful colors. Literal text not executed in the current render uses
+Comment; template actions retain gotmpl highlighting. Loop bodies use their
+first execution, even when later executions have different syntax contexts.
 Opaque define bodies have no host-color projection. Use injection mode to
 highlight their contents. Nonempty block bodies map like ordinary text,
-including
-repeated calls, and participate in scroll, diff and merge mappings. Host
-colors may be absent until the first successful
-render; rendering can execute template functions and invoke password helpers.
-Conceal_lines and spell navigation are not projected. Optional host LSP
-semantic tokens are available through |vimoi.lsp|.
-Vim syntax remains the fallback when there is no host parser.
-Setting highlight.mode = "injection" restores host injections.
+including repeated calls, and participate in scroll, diff and merge mappings.
+Host colors may be absent until the first successful render; rendering can
+execute template functions and invoke password helpers. Conceal_lines and
+spell navigation are not projected. Optional host LSP semantic tokens are
+available through |vimoi.lsp|. Vim syntax remains the fallback when there is
+no host parser. Setting highlight.mode = "injection" restores host injections.
 Set highlight.mode = "disabled" to disable host highlighting, including the
-Vim
-syntax fallback. Template actions retain gotmpl highlighting and their
-background.
-Diagnostics and source mapping are independent of this setting.
+Vim syntax fallback. Template actions retain gotmpl highlighting and their
+background. Diagnostics and source mapping are independent of this setting.
 
 ==============================================================================
 DIAGNOSTICS                                                *vimoi-diagnostics*
@@ -453,39 +398,38 @@ get their namespace with vim.api.nvim_get_namespaces()["vimoi-diagnostics"].
 
 Native FileType events attach enabled LSP servers to the hidden output buffer.
 nvim-lint runs stdin-capable linters; disk-only linters and other checker
-plugins
-are not integrated. Host parsers are optional for diagnostics. Set
+plugins are not integrated. Host parsers are optional for diagnostics. Set
 diagnostics = { host = false } to disable host projection and lint separately;
 native LSP attachments are retained.
 
 Diagnostics preserve provider source, severity and code. Messages use [gotmpl]
 for template errors or [host:<filetype>] for host diagnostics. Static
-locations
-map precisely. Dynamic output points to its generating template region and is
-marked template-generated. Repeated source locations are deduplicated;
-unlocatable ranges are skipped. Only executed branches are checked.
+locations map precisely. Dynamic output points to its generating template
+region and is marked template-generated. Repeated source locations are
+deduplicated; unlocatable ranges are skipped. Only executed branches are
+checked.
 
 Execution errors map line and byte-column positions back to source, including
 multiline tags. Line-only undefined-function or variable errors use template
 syntax for location. Errors without a reliable position appear on the first
 line with their original message and a note that the position is unavailable.
 Successful rendering clears errors. Old results cannot replace newer ones
-after
-edits, context changes, unloads, filetype changes or diagnostic shutdown. Init
-templates use --init; the other rendering limitations still apply.
+after edits, context changes, unloads, filetype changes or diagnostic
+shutdown. Init templates use --init; the other rendering limitations still
+apply.
 
 Checks execute template functions and may invoke password helpers. They share
 the cancellable background-task UI and have no default timeout. Cancellation
 adds no diagnostic; later edits or invalidation can retry. Configure
-diagnostic
-settings during initial setup. Unloading or changing filetype releases pending
-checks; enabling diagnostics attaches to existing template buffers.
+diagnostic settings during initial setup. Unloading or changing filetype
+releases pending checks; enabling diagnostics attaches to existing template
+buffers.
 
 ==============================================================================
 COMPLETION                                                  *vimoi-completion*
 
-vimoi.nvim includes an optional blink.cmp source. It does not set
-'omnifunc', and blink.cmp is not a hard dependency. Register it explicitly: >lua
+vimoi.nvim includes an optional blink.cmp source. It does not set 'omnifunc',
+and blink.cmp is not a hard dependency. Register it explicitly: >lua
 
     require("blink.cmp").setup({
       completion = {
@@ -514,44 +458,31 @@ while preserving the Function kind and icon in the completion menu.
 The source is enabled only in `gotmpl` buffers. It completes Go-template
 actions, chezmoi and common Sprig functions, fields below `.` from `chezmoi
 data`, `$variables` declared earlier and still in scope, and paths for
-`include`,
-`includeTemplate`, `template`, and `glob`. Syntax tokens recognize multiline
-actions and distinguish delimiters from braces inside strings/comments.
-Variable
-completion respects control branches, range bindings, and named-template
-scopes.
-Ordinary quoted strings do not offer code candidates; only supported path
-arguments
-offer path candidates. Escaped quotes and braces within strings do not turn
-their
-contents into a new completion context.
-Outside actions, block snippets complete if, ifelse, range, with, define,
-block,
-and comment into full templates with editable placeholders. Items use standard
-LSP snippet format and blink's configured snippet engine; comments are
-excluded.
+`include`, `includeTemplate`, `template`, and `glob`. Syntax tokens recognize
+multiline actions and distinguish delimiters from braces inside
+strings/comments. Variable completion respects control branches, range
+bindings, and named-template scopes. Ordinary quoted strings do not offer code
+candidates; only supported path arguments offer path candidates. Escaped
+quotes and braces within strings do not turn their contents into a new
+completion context. Outside actions, block snippets complete if, ifelse,
+range, with, define, block, and comment into full templates with editable
+placeholders. Items use standard LSP snippet format and blink's configured
+snippet engine; comments are excluded.
 
 Static text also receives host LSP candidates from the shared rendered buffer.
 Requires current output and an attached host server. completion.host defaults
-to
-true; set it to false to disable host candidates separately. The source cursor
-selects a literal fragment; its first execution supplies output coordinates.
-Repeated fragments edit their shared source. Only main edits within that
-fragment
-are accepted; literal {{ uses static write-back escaping. Multi-line text and
-ordinary
-placeholder snippets are supported. Snippet parsing and template escaping only
-run
-for the accepted item, not the entire candidate list. Snippets requiring
-template
-escaping, variables or choices are rejected on acceptance. Additional edits
-and commands are filtered;
-resolve only adds documentation/detail and cancels acceptance if it introduces
-edits or commands. Cursor, source/output or context changes reject old
-candidates.
+to true; set it to false to disable host candidates separately. The source
+cursor selects a literal fragment; its first execution supplies output
+coordinates. Repeated fragments edit their shared source. Only main edits
+within that fragment are accepted; literal {{ uses static write-back escaping.
+Multi-line text and ordinary placeholder snippets are supported. Snippet
+parsing and template escaping only run for the accepted item, not the entire
+candidate list. Snippets requiring template escaping, variables or choices are
+rejected on acceptance. Additional edits and commands are filtered; resolve
+only adds documentation/detail and cancels acceptance if it introduces edits
+or commands. Cursor, source/output or context changes reject old candidates.
 Only blink is integrated; there is no omnifunc interface. Fields and paths
-load
-data on demand; set completion.enabled = false to disable this source.
+load data on demand; set completion.enabled = false to disable this source.
 
 Value documentation uses a cached view with runtime-only fields replaced.
 Completion fills in context that can be determined from the current managed
@@ -567,17 +498,14 @@ possibly stale chezmoi data value. Other .chezmoi fields remain available.
   function(key)  Return true to mask this full field path, without the hint.
 
 Paths have no leading dot, e.g. "chezmoi.os" or "accounts.1.token"; list
-indices
-start at 1. The function also masks nested object/list previews. Masked fields
-retain their completion/type and show "[ masked]", including in nested
-previews.
-Only "hint" mode appends "See :help vimoi-completion-mask." to field
-documentation.
-Masking a parent masks all its descendants, including when completing them
-directly. Masking never changes the cached data.
-Previews show at most 40 nodes, four container levels, and 200 characters per
-string, with an ellipsis for omitted content. Field-name masking only covers
-paths matched by the function.
+indices start at 1. The function also masks nested object/list previews.
+Masked fields retain their completion/type and show "[ masked]", including in
+nested previews. Only "hint" mode appends "See :help vimoi-completion-mask."
+to field documentation. Masking a parent masks all its descendants, including
+when completing them directly. Masking never changes the cached data. Previews
+show at most 40 nodes, four container levels, and 200 characters per string,
+with an ellipsis for omitted content. Field-name masking only covers paths
+matched by the function.
 
 Example (inside vimoi setup options): >lua
     completion = {
@@ -592,30 +520,26 @@ HOVER                                                            *vimoi-hover*
 
 In template source, K requests host LSP documentation or previews the rendered
 output of the tag under the cursor. Static positions need current output and
-an
-attached host LSP. Tag previews reuse output without executing the template.
-Repeated output uses its first execution. Unexecuted branches and control tags
-without output have no preview. Existing user mappings and custom 'keywordprg'
-are preserved. See |vimoi.api.hover()|.
+an attached host LSP. Tag previews reuse output without executing the
+template. Repeated output uses its first execution. Unexecuted branches and
+control tags without output have no preview. Existing user mappings and custom
+'keywordprg' are preserved. See |vimoi.api.hover()|.
 
 ==============================================================================
 FORMATTING                                                  *vimoi-formatting*
 
 Use |:VimoiFormat| to format the current buffer. Templates are formatted in
-two
-steps:
+two steps:
     1. If format.formatter is configured, call it synchronously on rendered
-    host
-       code, then merge the resulting edits back into source.
+       host code, then merge the resulting edits back into source.
     2. With format.gotmpl (true by default), arrange template-tag indentation
        according to control-block nesting.
 
 Ordinary buffers call format.formatter directly; without it they are
-unchanged.
-Host formatting runs before tag indentation. A host failure stops the
-operation;
-a tag-formatting failure retains successful host edits. Successful combined
-formatting shares one undo step. Files are not saved automatically.
+unchanged. Host formatting runs before tag indentation. A host failure stops
+the operation; a tag-formatting failure retains successful host edits.
+Successful combined formatting shares one undo step. Files are not saved
+automatically.
 
 format.mode defaults to atomic; interactive and partial are also available.
 See |vimoi-merge-modes|. keymaps.format is disabled by default and uses
@@ -626,82 +550,71 @@ signature, examples and per-call options.
 Template-tag indentation                                   *vimoi-format-tags*
 
 Indent line-leading single-line template actions in the current buffer.
-Actions
-with left trim ({{- … }}) use external indentation and one internal space
-before the expression. Other actions preserve existing external whitespace and
-add only the missing indentation inside. Extra internal spaces equal
-max(0, depth * shiftwidth - external display width), excluding the required
-single separator before the expression. Existing external indentation wider
-than the target stays intact. Tab widths follow the buffer's tabstop and
-vartabstop. Right trim alone does not permit external indentation.
-Only spaces/tabs change, never newlines or trim markers.
-Nesting follows if/range/with/define/block; else/end align with their opener
-and else if does not add a level. Assignments, output, calls, break and
-continue
-inside a block use the body's level. Trailing text after a leading tag is
-allowed and stays untouched. Actions after host text or earlier tags, and
-multiline actions, are skipped; their nesting still contributes to depth.
-Expression tokens and comment contents/spacing stay untouched. Single-line
-comments may change only external indentation consumed by their left trim.
-Requires the gotmpl Tree-sitter parser. Missing parsers, Tree-sitter syntax
-errors and readonly/non-modifiable buffers prevent edits. The experimental
-boundary collector is not used as a fallback.
-Uses spaces with the buffer's shiftwidth (tabstop when zero). Tag indentation
-does not execute templates or save files; one undo restores the change.
-It does not replace chezmoi expression validation.
+Actions with left trim ({{- … }}) use external indentation and one internal
+space before the expression. Other actions preserve existing external
+whitespace and add only the missing indentation inside. Extra internal spaces
+equal max(0, depth * shiftwidth - external display width), excluding the
+required single separator before the expression. Existing external indentation
+wider than the target stays intact. Tab widths follow the buffer's tabstop and
+vartabstop. Right trim alone does not permit external indentation. Only
+spaces/tabs change, never newlines or trim markers. Nesting follows
+if/range/with/define/block; else/end align with their opener and else if does
+not add a level. Assignments, output, calls, break and continue inside a block
+use the body's level. Trailing text after a leading tag is allowed and stays
+untouched. Actions after host text or earlier tags, and multiline actions, are
+skipped; their nesting still contributes to depth. Expression tokens and
+comment contents/spacing stay untouched. Single-line comments may change only
+external indentation consumed by their left trim. Requires the gotmpl
+Tree-sitter parser. Missing parsers, Tree-sitter syntax errors and
+readonly/non-modifiable buffers prevent edits. The experimental boundary
+collector is not used as a fallback. Uses spaces with the buffer's shiftwidth
+(tabstop when zero). Tag indentation does not execute templates or save files;
+one undo restores the change. It does not replace chezmoi expression
+validation.
 
 Conform integration                                            *vimoi-conform*
 
 Set format.formatter to a synchronous function calling Conform with the
-supplied
-buffer. Conform keeps its existing host-filetype formatter configuration.
-See |vimoi.api.format()| for the signature, example and shared save hook.
+supplied buffer. Conform keeps its existing host-filetype formatter
+configuration. See |vimoi.api.format()| for the signature, example and shared
+save hook.
 
 ==============================================================================
 RENDERING, CACHING AND REFRESH                               *vimoi-rendering*
 
 Highlighting, diagnostics, completion, formatting, diff and preview share each
 source's rendered output. Literal edits usually update output immediately;
-structure or context changes wait for render.debounce before rendering.
-On first opening a managed template, render.validate defaults to checking the
+structure or context changes wait for render.debounce before rendering. On
+first opening a managed template, render.validate defaults to checking the
 on-disk source's rendered output against chezmoi cat. Failure requires
-reopening
-the file; editing or saving does not retry it. Source-only templates, init
-templates and diff_buffers skip this validation.
+reopening the file; editing or saving does not retry it. Source-only
+templates, init templates and diff_buffers skip this validation.
 
 Each source has one read-only output buffer shared by preview, diff, rendered
 highlighting and host diagnostics. Its generated name is in the target
-directory,
-falling back to the source directory or current directory. It is not written
-to
-disk and does not change the real target. Native LSP project discovery and
-on_attach hooks run normally. Exact filename rules, including some schema
-associations, may not match the generated name. Edits update this buffer
-through
-didChange. Old diagnostics and highlights can remain while new results arrive;
-LSP clients can stay attached after host diagnostics are disabled.
+directory, falling back to the source directory or current directory. It is
+not written to disk and does not change the real target. Native LSP project
+discovery and on_attach hooks run normally. Exact filename rules, including
+some schema associations, may not match the generated name. Edits update this
+buffer through didChange. Old diagnostics and highlights can remain while new
+results arrive; LSP clients can stay attached after host diagnostics are
+disabled.
 
 Configuration and discovered data/template directories are watched for
-external
-writes and atomic saves. Changes below .chezmoitemplates clear template
-results
-and dependent mappings while preserving path and data caches. Ignore files do
-not affect the local path index; a .chezmoi prefix alone does not make a file
-a
-dependency. Template, data or configuration invalidation schedules refreshes
-of
-open diff/preview views, including other tabs and views still rendering.
-Refresh does not write source or target files; other queries reload on demand.
-Use |vimoi.api.refresh()| to clear caches and rescan watch directories
-manually.
-See |vimoi-limitations| for watch coverage.
+external writes and atomic saves. Changes below .chezmoitemplates clear
+template results and dependent mappings while preserving path and data caches.
+Ignore files do not affect the local path index; a .chezmoi prefix alone does
+not make a file a dependency. Template, data or configuration invalidation
+schedules refreshes of open diff/preview views, including other tabs and views
+still rendering. Refresh does not write source or target files; other queries
+reload on demand. Use |vimoi.api.refresh()| to clear caches and rescan watch
+directories manually. See |vimoi-limitations| for watch coverage.
 
 Path and data caches have no automatic expiry. The path index describes local
 source/target correspondence, not deployment state. It does not evaluate
-ignore
-rules or download externals. Hidden entries, filesystem symlinks, archive-only
-external files and names containing newlines are excluded. Use :VimoiRefresh
-when an external change or new directory is missed.
+ignore rules or download externals. Hidden entries, filesystem symlinks,
+archive-only external files and names containing newlines are excluded. Use
+:VimoiRefresh when an external change or new directory is missed.
 
 LSP destination lookups, completion path hints, and gf's source-preference
 probes reuse the last complete path index. An unknown path does not rescan the
@@ -715,18 +628,15 @@ ASYNCHRONOUS TASKS AND CANCELLATION                               *vimoi-jobs*
 
 `data`, `cat`, and user-template rendering have no default timeout, allowing
 password prompts to wait. Background calls show progress floats at the top
-right
-without taking focus only after 1000ms; faster calls show no float.
-Use :VimoiCancel even before a float appears. Calls that need the result
-display a focused waiting float;
-Neovim continues processing input. Press q, Esc, Ctrl-C or close the float to
-cancel; leaving a focused float also cancels. Cancellation terminates the
-process
-(and its process group on Unix) and prevents pending writes. Quick path/config
-identity queries still run directly. Put/get/static write-back share this UI
-when waiting
-for a render. Cancelling an initial diff render ends that view, keeping both
-buffers. A canceled preview shows an error and can recover after editing.
+right without taking focus only after 1000ms; faster calls show no float. Use
+:VimoiCancel even before a float appears. Calls that need the result display a
+focused waiting float; Neovim continues processing input. Press q, Esc, Ctrl-C
+or close the float to cancel; leaving a focused float also cancels.
+Cancellation terminates the process (and its process group on Unix) and
+prevents pending writes. Quick path/config identity queries still run
+directly. Put/get/static write-back share this UI when waiting for a render.
+Cancelling an initial diff render ends that view, keeping both buffers. A
+canceled preview shows an error and can recover after editing.
 
 ==============================================================================
 SETUP                                                            *vimoi-setup*
@@ -792,33 +702,26 @@ The available options and their defaults are: >lua
     })
 <
 `chezmoi_executable` is the executable or wrapper used for all chezmoi
-invocations.
-`chezmoi_source_dir` defaults to $XDG_DATA_HOME/chezmoi, or
+invocations. `chezmoi_source_dir` defaults to $XDG_DATA_HOME/chezmoi, or
 ~/.local/share/chezmoi when XDG_DATA_HOME is unset or empty. It is not
-inferred
-from chezmoi config or wrapper arguments. Set it explicitly for custom
-sourceDir
-settings. With .chezmoiroot, supply the actual source-state directory reported
-by `chezmoi source-path`. Every CLI invocation passes this directory via
---source.
+inferred from chezmoi config or wrapper arguments. Set it explicitly for
+custom sourceDir settings. With .chezmoiroot, supply the actual source-state
+directory reported by `chezmoi source-path`. Every CLI invocation passes this
+directory via --source.
 
 `chezmoi_config_path` defaults to $XDG_CONFIG_HOME/chezmoi/chezmoi.toml, or
 ~/.config/chezmoi/chezmoi.toml when XDG_CONFIG_HOME is unset or empty. Set it
 explicitly for other locations or formats such as YAML and JSON. Every
-invocation
-passes --config; neither path is queried from chezmoi or inferred from
-wrappers.
-Paths support `~` and relative paths, resolved against the working directory
-at
-setup time. Dollar signs are literal; environment variables are not expanded.
-Read `vim.env` explicitly when needed, for example:
-`chezmoi_config_path = vim.env.MY_CHEZMOI_CONFIG` (set that variable first).
+invocation passes --config; neither path is queried from chezmoi or inferred
+from wrappers. Paths support `~` and relative paths, resolved against the
+working directory at setup time. Dollar signs are literal; environment
+variables are not expanded. Read `vim.env` explicitly when needed, for
+example: `chezmoi_config_path = vim.env.MY_CHEZMOI_CONFIG` (set that variable
+first).
 
 `files.path` controls VimoiFiles labels and search: "target" (default) uses
-paths
-relative to the destination directory; "source" uses paths relative to the
-source
-root. Selection always edits the corresponding source.
+paths relative to the destination directory; "source" uses paths relative to
+the source root. Selection always edits the corresponding source.
 
 `watch.buffer_write_fallback` controls BufWritePost invalidation:
   "auto" (default)  Use buffer saves only when the file's parent directory has
@@ -827,13 +730,12 @@ root. Selection always edits the corresponding source.
   true              Always use buffer saves too, for filesystems that silently
                     omit events despite a successful watcher start.
   false             Never use buffer saves; rely on watchers/manual
-  invalidation.
+                    invalidation.
 Healthy watches suppress the buffer fallback, avoiding double invalidation on
 ordinary and atomic editor saves. Unknown new subdirectories automatically use
 the buffer fallback until a manual refresh discovers them. The fallback cannot
 detect edits made outside this Neovim instance. Forced mode can duplicate
-events
-if filesystem watching is actually working.
+events if filesystem watching is actually working.
 
 `split` selects "vertical" (default, side by side) or "horizontal" (stacked)
 for newly created diff/preview splits, including ordinary file diff. Existing
@@ -854,19 +756,18 @@ render.validate (boolean, default true)
                                                        *vimoi-render-debounce*
 render.debounce (integer, default 500)
     Milliseconds to wait after structure or context changes; must be
-    nonnegative.
-    Literal-only edits do not wait for this debounce.
+    nonnegative. Literal-only edits do not wait for this debounce.
                                                       *vimoi-format-formatter*
 format.formatter
     A synchronous formatter function or false. See |vimoi.api.format()|.
 format.gotmpl, format.mode and format.format_on_save: see |vimoi-formatting|.
 completion.enabled, completion.host and completion.mask: see
-|vimoi-completion|.
+    |vimoi-completion|.
 diagnostics.enabled and diagnostics.host: see |vimoi-diagnostics|.
 highlight.mode: see |vimoi-highlighting|.
 
-setup() initializes the plugin once. Configuration is fixed after success;
-a second call reports an error before changing state. Restart Neovim to change
+setup() initializes the plugin once. Configuration is fixed after success; a
+second call reports an error before changing state. Restart Neovim to change
 options. Invalid options can be corrected and retried after a failed setup.
 
 ==============================================================================
@@ -876,31 +777,26 @@ COMMANDS                                                      *vimoi-commands*
 :VimoiFiles
     Query managed files and symlinks asynchronously and choose one via
     vim.ui.select. Open its source with native edit protections; use
-    VimoiToggle
-    to switch to the target. No default mapping.
-    The list is queried fresh each time, respects chezmoi ignore rules, and
-    omits
+    VimoiToggle to switch to the target. No default mapping. The list is
+    queried fresh each time, respects chezmoi ignore rules, and omits
     directories. Labels follow files.path (target-relative by default).
     Dismissing the picker opens nothing. Use VimoiCancel to cancel a slow
-    query; no default timeout.
-    No save or apply. Delayed results are discarded after leaving the
-    originating
-    window/buffer or editing its text.
+    query; no default timeout. No save or apply. Delayed results are discarded
+    after leaving the originating window/buffer or editing its text.
 
                                                              *:VimoiToggle*
 :VimoiToggle [path]
     Open the counterpart of the current buffer, or of an explicit
-    source/target
-    path, without diff. Preview output switches back to its source; a source
-    switches to its real target. Source-only files report no counterpart.
-    No default mapping. No rendering, apply, or automatic save;
+    source/target path, without diff. Preview output switches back to its
+    source; a source switches to its real target. Source-only files report no
+    counterpart. No default mapping. No rendering, apply, or automatic save;
     native modified-buffer protections still apply.
 
                                                             *:VimoiPreview*
 :VimoiPreview [source]
-    Preview the current or explicit source template in a read-only split.
-    Uses unsaved buffer contents, keeps focus in the source, and does not
-    open or write a real target. See |vimoi-preview|.
+    Preview the current or explicit source template in a read-only split. Uses
+    unsaved buffer contents, keeps focus in the source, and does not open or
+    write a real target. See |vimoi-preview|.
 
                                                                *:VimoiDiff*
 :VimoiDiff
@@ -915,30 +811,28 @@ COMMANDS                                                      *vimoi-commands*
 
                                                             *:VimoiDiffPut*
 :VimoiDiffPut
-    Put the current hunk into the other diff window, equivalent to dp.
-    From source, copy rendered output into target. From target, merge its
-    changes into the source template. Only the destination buffer changes.
+    Put the current hunk into the other diff window, equivalent to dp. From
+    source, copy rendered output into target. From target, merge its changes
+    into the source template. Only the destination buffer changes.
 
                                                           *:VimoiDiffGet*
 :VimoiDiffGet
     Get the other window's hunk into the current diff window, equivalent to
-    do.
-    From source, merge target changes into the source template. From target,
-    copy rendered output into target. Neither file is saved automatically.
+    do. From source, merge target changes into the source template. From
+    target, copy rendered output into target. Neither file is saved
+    automatically.
 
                                                             *:VimoiRefresh*
 :VimoiRefresh
     Refresh cached data/template/path results and rescan file-watch
-    directories.
-    Open views schedule a refresh. No arguments; use |vimoi.api.refresh()| for
-    a narrower scope. No automatic save or apply.
+    directories. Open views schedule a refresh. No arguments; use
+    |vimoi.api.refresh()| for a narrower scope. No automatic save or apply.
 
                                                             *:VimoiCancel*
 :VimoiCancel
     Cancel the only running command immediately, or pick one with
-    vim.ui.select
-    when several are running. Dismissing the picker cancels nothing.
-    No default mapping. Lua: `require("vimoi.api").cancel_command()`.
+    vim.ui.select when several are running. Dismissing the picker cancels
+    nothing. No default mapping. Lua: `require("vimoi.api").cancel_command()`.
     Do nothing when no command is running.
 
                                                           *:VimoiLsp*
@@ -955,33 +849,28 @@ COMMANDS                                                      *vimoi-commands*
 
                                                      *:VimoiDiffPutAll*
 :VimoiDiffPutAll
-    Put all differences from the current diff window into its peer.
-    Default template-diff mapping: dP (keymaps.diff_put_all).
+    Put all differences from the current diff window into its peer. Default
+    template-diff mapping: dP (keymaps.diff_put_all).
                                                      *:VimoiDiffGetAll*
 :VimoiDiffGetAll
-    Get all differences from the peer into the current diff window.
-    Default template-diff mapping: dO (keymaps.diff_get_all).
+    Get all differences from the peer into the current diff window. Default
+    template-diff mapping: dO (keymaps.diff_get_all).
 
     Both require an existing diff and accept no path arguments. Direction
-    follows
-    do/dp: source put or target get copies rendered output to target; source
-    get
-    or target put writes identifiable static changes back to the template.
-    Native plain-file diffs use :%diffput / :%diffget and require two diff
-    buffers.
-    Neither command opens a diff or promotes a preview. No automatic save or
-    apply.
-    Ambiguous static placements use labeled choices; dynamic/repeated changes
-    remain manual. See |vimoi-merge| and |vimoi.api.get_all()| for merge
-    modes.
+    follows do/dp: source put or target get copies rendered output to target;
+    source get or target put writes identifiable static changes back to the
+    template. Native plain-file diffs use :%diffput / :%diffget and require
+    two diff buffers. Neither command opens a diff or promotes a preview. No
+    automatic save or apply. Ambiguous static placements use labeled choices;
+    dynamic/repeated changes remain manual. See |vimoi-merge| and
+    |vimoi.api.get_all()| for merge modes.
 
 ==============================================================================
 KEYMAPS                                                        *vimoi-keymaps*
 
 Global entry mappings are disabled by default. Commands and Lua APIs are
-always
-available. To opt into leader mappings, set vim.g.mapleader before setup and
-choose the entries you need, for example: >lua
+always available. To opt into leader mappings, set vim.g.mapleader before
+setup and choose the entries you need, for example: >lua
     require("vimoi").setup({
       keymaps = {
         diff = "<leader>cd",
@@ -994,31 +883,28 @@ choose the entries you need, for example: >lua
     })
 <
 Any keymap value may be a custom string, or false/an empty string to disable
-it.
-keymaps = false disables all mappings, including navigation and view mappings.
-Omitted entries use defaults: no global entry mappings, but buffer navigation
-and view mappings remain enabled. Set goto_file = false and goto_file_line =
-false
-inside keymaps to disable gf/gF individually.
+it. keymaps = false disables all mappings, including navigation and view
+mappings. Omitted entries use defaults: no global entry mappings, but buffer
+navigation and view mappings remain enabled. Set goto_file = false and
+goto_file_line = false inside keymaps to disable gf/gF individually.
 
 `K` defaults to template source only, preserving user mappings and custom
-keywordprg. Set keymaps.hover = false to disable it.
-`gf`/`gF` are buffer-local to templates and symlink sources. Hunk transfer and
-folds are enabled while a diff window is focused; leaving it restores previous
-buffer mappings, so another window of that buffer keeps its normal keys.
-Read-only preview has no hunk-transfer mappings and cannot transfer all hunks.
+keywordprg. Set keymaps.hover = false to disable it. `gf`/`gF` are
+buffer-local to templates and symlink sources. Hunk transfer and folds are
+enabled while a diff window is focused; leaving it restores previous buffer
+mappings, so another window of that buffer keeps its normal keys. Read-only
+preview has no hunk-transfer mappings and cannot transfer all hunks.
 `require("vimoi").setup()` is the configuration entry, also used by
-lazy.nvim's
-default main module.
+lazy.nvim's default main module.
 
 ==============================================================================
 LUA API                                                            *vimoi-api*
 
 The public interface consists of require("vimoi").setup(), the following
 vimoi.api operations and the vimoi.blink integration. Other modules and
-internal
-state are not stable interfaces. Asynchronous operations can return nil before
-completion; completion callbacks or promises are not currently provided.
+internal state are not stable interfaces. Asynchronous operations can return
+nil before completion; completion callbacks or promises are not currently
+provided.
 
 *vimoi.setup()*
 require("vimoi").setup({opts})
@@ -1038,9 +924,8 @@ require("vimoi.api").refresh({scope})
 
                                               *vimoi.api.files()*
 require("vimoi.api").files()
-    Open the managed-file picker described in |:VimoiFiles|.
-    Always returns nil; querying the list and choosing a file are
-    asynchronous.
+    Open the managed-file picker described in |:VimoiFiles|. Always returns
+    nil; querying the list and choosing a file are asynchronous.
 
                                              *vimoi.api.toggle()*
 require("vimoi.api").toggle({path})
@@ -1051,40 +936,35 @@ require("vimoi.api").toggle({path})
 
                                                *vimoi.api.diff()*
 require("vimoi.api").diff({opts})
-    Open the current file's diff. Optional fields are `source`, `target`,
-    and `validate`. Always returns nil. Template opening returns before
-    rendering finishes;
-    see |vimoi-template-diff| for the pending state.
+    Open the current file's diff. Optional fields are `source`, `target`, and
+    `validate`. Always returns nil. Template opening returns before rendering
+    finishes; see |vimoi-template-diff| for the pending state.
 
                                          *vimoi.api.diff_files()*
 require("vimoi.api").diff_files({source}, {target}, {opts})
-    Open an explicit source/target pair. `{opts}` accepts `validate`.
-    Always returns nil. Template rendering and optional validation complete
+    Open an explicit source/target pair. `{opts}` accepts `validate`. Always
+    returns nil. Template rendering and optional validation complete
     asynchronously.
 
                                        *vimoi.api.diff_buffers()*
 require("vimoi.api").diff_buffers({source_buf}, {target_buf}, {opts})
     Compare two different loaded buffers in source/target order. Accepts
-    unnamed
-    and scratch buffers; 0 means the current buffer. The source is always
-    rendered as a chezmoi template using configured data and gets filetype
-    gotmpl. No source/target path lookup or chezmoi cat validation is
-    performed,
-    even when render.validate is true. Buffer names are preserved.
+    unnamed and scratch buffers; 0 means the current buffer. The source is
+    always rendered as a chezmoi template using configured data and gets
+    filetype gotmpl. No source/target path lookup or chezmoi cat validation is
+    performed, even when render.validate is true. Buffer names are preserved.
     Optional `filetype` sets the source host language and target filetype.
     Otherwise use the target's current filetype, falling back to detection
-    from
-    its name and contents. Supports template hunk operations and all-hunk
-    transfer, with
-    unsaved buffer edits and the usual view lifecycle. Always returns nil;
-    rendering completes asynchronously. No automatic save or apply.
+    from its name and contents. Supports template hunk operations and all-hunk
+    transfer, with unsaved buffer edits and the usual view lifecycle. Always
+    returns nil; rendering completes asynchronously. No automatic save or
+    apply.
 
                                             *vimoi.api.preview()*
 require("vimoi.api").preview({opts})
     Preview a source template alongside read-only rendered output. Optional
     `source` selects a source path; otherwise use the current buffer,
-    including
-    unsaved text. Always returns nil. See |vimoi-preview|.
+    including unsaved text. Always returns nil. See |vimoi-preview|.
 
                                            *vimoi.api.put_hunk()*
 require("vimoi.api").put_hunk({opts})
@@ -1098,41 +978,28 @@ require("vimoi.api").get_hunk({opts})
     Get the other window's hunk into the current diff window, as with do.
     Source gets target changes; target gets rendered output. Returns true on
     immediate success, false on immediate choice cancellation, and nil on
-    failure
-    or while rendering or placement selection is pending. Neither operation
-    saves files.
+    failure or while rendering or placement selection is pending. Neither
+    operation saves files.
 
                                          *vimoi.api.hover()*
 require("vimoi.api").hover({opts})
     Request host LSP hover at the current gotmpl source cursor. Reuses the
-    shared
-    rendered buffer/client and maps static positions through their first
-    execution.
-    Requires current output; wait for template checks or open preview first.
-    Inside a template tag, preview its rendered output with host syntax
-    instead of
-    requesting LSP documentation. Reuse cached output without executing
-    expressions.
-    Tag previews default to a rounded border and "Rendered preview" title;
-    opts
-    can override border/title/title_pos. Empty sentinel boundaries separate
-    adjacent tags; repeated tags use their first
-    execution. Empty/control tags and unexecuted branches open no float.
-    Client
-    position encodings are respected. Cursor, window, source/output and
-    context
-    changes discard pending responses. Multiple clients' documentation is
-    combined.
-    opts accepts native hover float options, including border and silent. The
-    float
-    belongs to source; no output ranges are applied as source highlights. Does
-    not
-    edit text. Returns nil. Template source defaults to K; existing user
-    mappings
-    and custom keywordprg are preserved. Set keymaps.hover = false to disable
-    it,
-    or choose another key.
-    For a mapping that also supports ordinary buffers, see |vimoi-lsp-keymaps|.
+    shared rendered buffer/client and maps static positions through their
+    first execution. Requires current output; wait for template checks or open
+    preview first. Inside a template tag, preview its rendered output with
+    host syntax instead of requesting LSP documentation. Reuse cached output
+    without executing expressions. Tag previews default to a rounded border
+    and "Rendered preview" title; opts can override border/title/title_pos.
+    Empty sentinel boundaries separate adjacent tags; repeated tags use their
+    first execution. Empty/control tags and unexecuted branches open no float.
+    Client position encodings are respected. Cursor, window, source/output and
+    context changes discard pending responses. Multiple clients' documentation
+    is combined. opts accepts native hover float options, including border and
+    silent. The float belongs to source; no output ranges are applied as
+    source highlights. Does not edit text. Returns nil. Template source
+    defaults to K; existing user mappings and custom keywordprg are preserved.
+    Set keymaps.hover = false to disable it, or choose another key. For a
+    mapping that also supports ordinary buffers, see |vimoi-lsp-keymaps|.
 
                                                               *vimoi.lsp*
 require("vimoi.lsp")
@@ -1146,10 +1013,12 @@ require("vimoi.lsp")
                                          *vimoi.lsp.declaration()*
                                          *vimoi.lsp.type_definition()*
                                          *vimoi.lsp.implementation()*
-    definition(opts), declaration(opts), type_definition(opts), implementation(opts)
-    opts supports on_list, loclist and reuse_win, like `vim.lsp.buf.definition()`.
-    One location jumps directly; multiple locations use quickfix, or the window's
-    location list when loclist = true. on_list receives { items, title, context }.
+    definition(opts), declaration(opts),
+    type_definition(opts), implementation(opts)
+    opts supports on_list, loclist and reuse_win, like
+    `vim.lsp.buf.definition()`. One location jumps directly; multiple
+    locations use quickfix, or the window's location list when loclist = true.
+    on_list receives { items, title, context }.
 
                                          *vimoi.lsp.references()*
     references(context, opts)
@@ -1180,13 +1049,13 @@ require("vimoi.lsp")
 
                                          *vimoi.lsp.code_action()*
     code_action(opts)
-    Accepts native context, filter(action, client_id), apply and range options.
-    context supports only, triggerKind and diagnostics. Supplied diagnostics
-    use source coordinates in each client's encoding; omitted diagnostics are
-    collected from output. The range uses mark indexing: rows are 1-based,
-    columns are byte offsets starting at 0. Native inclusive/exclusive selection
-    rules apply; visual mode defaults to the active selection.
-    Selections must map to continuous literal output.
+    Accepts native context, filter(action, client_id), apply and range
+    options. context supports only, triggerKind and diagnostics. Supplied
+    diagnostics use source coordinates in each client's encoding; omitted
+    diagnostics are collected from output. The range uses mark indexing: rows
+    are 1-based, columns are byte offsets starting at 0. Native
+    inclusive/exclusive selection rules apply; visual mode defaults to the
+    active selection. Selections must map to continuous literal output.
 
     Position queries use the first executed literal text. Generated text,
     inactive branches and discontinuous result ranges have no exact host
@@ -1202,43 +1071,44 @@ require("vimoi.lsp")
     If comparison, rendering or mapping fails, keep the target location;
     unmanaged files open normally. Source lookup uses the cached path index;
     use :VimoiRefresh when a new source was missed. Repeated results are
-    deduplicated. Symbols use their selection position,
-    even when their full declaration spans template tags. Queries require
-    current rendering. Pending results are discarded after source/context or
-    cursor changes. silent = true suppresses informational messages.
+    deduplicated. Symbols use their selection position, even when their full
+    declaration spans template tags. Queries require current rendering.
+    Pending results are discarded after source/context or cursor changes.
+    silent = true suppresses informational messages.
 
-    Code actions and rename reuse atomic template write-back. One undo restores
-    all source changes in an edit; an unmappable edit rejects the entire edit.
-    Cross-file edits and file create/rename/delete operations are rejected
-    before modification. Files are not automatically saved or applied.
-    Server commands can request write-back during execution. Unrelated files
-    retain native behavior; multiple workspace edit requests are not one
-    transaction. Client-extension commands are not supported. An action's
-    command runs after its edit has been written back and rendered.
+    Code actions and rename reuse atomic template write-back. One undo
+    restores all source changes in an edit; an unmappable edit rejects the
+    entire edit. Cross-file edits and file create/rename/delete operations are
+    rejected before modification. Files are not automatically saved or
+    applied. Server commands can request write-back during execution.
+    Unrelated files retain native behavior; multiple workspace edit requests
+    are not one transaction. Client-extension commands are not supported. An
+    action's command runs after its edit has been written back and rendered.
 
                                          *vimoi.lsp.inlay_hint.enable()*
                                          *vimoi.lsp.inlay_hint.is_enabled()*
                                          *vimoi.lsp.semantic_tokens.enable()*
-                                         *vimoi.lsp.semantic_tokens.is_enabled()*
+                                      *vimoi.lsp.semantic_tokens.is_enabled()*
     inlay_hint.enable(enable, filter), semantic_tokens.enable(enable, filter)
     inlay_hint.is_enabled(filter), semantic_tokens.is_enabled(filter)
     Optional template decorations; disabled by default. enable defaults to
     true. filter.bufnr selects a source buffer; omitted or 0 means the current
     buffer. These decoration controls are per buffer, including when no filter
-    is supplied. Unlike native global enable, they do not change other buffers.
-    Refresh after rendering or LSP attachment changes; calling enable again
-    also refreshes. Disabling cancels requests and clears marks. Changing
-    filetype or wiping source releases state. Old marks remain while waiting.
-    Generated content is omitted; loop results are deduplicated. Hints display
-    labels only; hint links, tooltips, resolve and edits are not provided.
-    Tokens use host-filetype @lsp groups and require semanticTokens/full.
+    is supplied. Unlike native global enable, they do not change other
+    buffers. Refresh after rendering or LSP attachment changes; calling enable
+    again also refreshes. Disabling cancels requests and clears marks.
+    Changing filetype or wiping source releases state. Old marks remain while
+    waiting. Generated content is omitted; loop results are deduplicated.
+    Hints display labels only; hint links, tooltips, resolve and edits are not
+    provided. Tokens use host-filetype @lsp groups and require
+    semanticTokens/full.
 
                                                     *vimoi-lsp-keymaps*
-    Direct calls and mappings
-    Map existing LSP keys to vimoi.lsp instead of vim.lsp.buf. Ordinary buffers
-    still use native LSP. Put these in your existing mapping configuration;
-    update buffer-local mappings there too, as they take precedence. The keys
-    below are examples and are not installed automatically: >lua
+    Direct calls and mappings Map existing LSP keys to vimoi.lsp instead of
+    vim.lsp.buf. Ordinary buffers still use native LSP. Put these in your
+    existing mapping configuration; update buffer-local mappings there too, as
+    they take precedence. The keys below are examples and are not installed
+    automatically: >lua
     local lsp = require("vimoi.lsp")
     vim.keymap.set("n", "K", lsp.hover)
     vim.keymap.set("n", "gd", lsp.definition)
@@ -1255,12 +1125,12 @@ require("vimoi.lsp")
     lsp.clear_references. Template formatting stays on |vimoi.api.format()|.
 
                                                     *vimoi-lsp-override*
-    Optional vim.lsp.buf override
-    This is a configuration example, not a plugin setting. Run it once after
-    Vimoi is available, before mappings/plugins capture the native functions.
-    Choose the timing to fit your configuration. Already captured references
-    keep calling their original functions; later replacements can supersede
-    this wrapper. No automatic remapping or loading hooks are installed: >lua
+    Optional vim.lsp.buf override This is a configuration example, not a
+    plugin setting. Run it once after Vimoi is available, before
+    mappings/plugins capture the native functions. Choose the timing to fit
+    your configuration. Already captured references keep calling their
+    original functions; later replacements can supersede this wrapper. No
+    automatic remapping or loading hooks are installed: >lua
     local vimoilsp = require("vimoi.lsp")
     for _, name in ipairs({
       "hover", "definition", "declaration", "type_definition", "implementation",
@@ -1293,33 +1163,26 @@ require("vimoi.lsp")
                                          *vimoi.api.format()*
 require("vimoi.api").format({opts})
     The only public formatting entry point. :VimoiFormat calls it without
-    options.
-    Merge opts into setup.format without mutating either table. A per-call
-    formatter
-    replaces the configured function. Defaults: gotmpl = true, formatter =
-    false,
-    mode = "atomic". opts.buf selects a template or ordinary buffer (current
-    when omitted/0).
+    options. Merge opts into setup.format without mutating either table. A
+    per-call formatter replaces the configured function. Defaults: gotmpl =
+    true, formatter = false, mode = "atomic". opts.buf selects a template or
+    ordinary buffer (current when omitted/0).
     gotmpl: boolean controlling template tag indentation; ignored for ordinary
     files.
     formatter: false to disable, or a synchronous function:
       function(bufnr: integer) -> ok?: boolean, error?: string
     For templates, bufnr is the writable rendered host buffer; for other files
-    it
-    is the original buffer. It is current during the call, with its filetype
-    and
-    enabled language clients. Edit it synchronously in place without saving.
-    Do not edit the source template directly from the formatter.
-    Normal return (nil or true) is success. Return false, a non-nil second
-    result,
-    or raise an error to report failure. Template draft changes are discarded;
-    ordinary files keep the formatter's native edits and undo behavior on
-    failure.
-    mode applies only to template write-back, not to ordinary-file formatting.
-    Whether anything changed is determined from the resulting text, not ok.
-    The function must finish before returning: no async edits. It owns
-    formatter
-    selection, client filters and timeouts. For example: >lua
+    it is the original buffer. It is current during the call, with its
+    filetype and enabled language clients. Edit it synchronously in place
+    without saving. Do not edit the source template directly from the
+    formatter. Normal return (nil or true) is success. Return false, a non-nil
+    second result, or raise an error to report failure. Template draft changes
+    are discarded; ordinary files keep the formatter's native edits and undo
+    behavior on failure. mode applies only to template write-back, not to
+    ordinary-file formatting. Whether anything changed is determined from the
+    resulting text, not ok. The function must finish before returning: no
+    async edits. It owns formatter selection, client filters and timeouts. For
+    example: >lua
 
       require("vimoi").setup({
         format = {
@@ -1343,31 +1206,22 @@ require("vimoi.api").format({opts})
     Host formatting needs current rendered output; wait for template checks or
     open preview first. The function formats rendered text; Vimoi handles its
     write-back, validation and undo. No separate Conform/LSP provider is built
-    in.
-    mode uses the same shared merge engine as static write-back and put/get.
-    atomic requires
-    the whole host result to map to static source; any rejected edit or
-    unresolved
-    choice cancels with one count/reason notification, without a picker or
-    quickfix.
-    interactive asks about choices,
-    applies accepted edits, then focuses quickfix for unresolved edits.
-    partial
-    applies only unambiguous edits and notifies; no picker or quickfix.
-    Partial modes retain only accepted source edits; the host result may be
-    only
-    partly formatted. After success or failure, rendered output refreshes
-    asynchronously from current source. Host features wait for the new
-    mapping;
-    preview may briefly show the formatter draft until rebuilding completes.
-    opts.mode overrides setup.format.mode. Choices can complete
-    asynchronously;
-    source/output/context changes during a wait cancel the operation.
-    Host runs first; failure stops gotmpl. If gotmpl fails, successful host
-    edits
-    remain. Successful combined formatting shares one undo step. Files are not
-    saved. Return true on changes, false on no changes, nil on failure with
-    notice.
+    in. mode uses the same shared merge engine as static write-back and
+    put/get. atomic requires the whole host result to map to static source;
+    any rejected edit or unresolved choice cancels with one count/reason
+    notification, without a picker or quickfix. interactive asks about
+    choices, applies accepted edits, then focuses quickfix for unresolved
+    edits. partial applies only unambiguous edits and notifies; no picker or
+    quickfix. Partial modes retain only accepted source edits; the host result
+    may be only partly formatted. After success or failure, rendered output
+    refreshes asynchronously from current source. Host features wait for the
+    new mapping; preview may briefly show the formatter draft until rebuilding
+    completes. opts.mode overrides setup.format.mode. Choices can complete
+    asynchronously; source/output/context changes during a wait cancel the
+    operation. Host runs first; failure stops gotmpl. If gotmpl fails,
+    successful host edits remain. Successful combined formatting shares one
+    undo step. Files are not saved. Return true on changes, false on no
+    changes, nil on failure with notice.
 
     api.format handles template and ordinary buffers without filetype checks.
     Configure the built-in mapping and save hook in setup: >lua
@@ -1382,10 +1236,10 @@ require("vimoi.api").format({opts})
     mode to avoid prompts while saving. Both options are disabled by default
     and override setup.format.mode. format_on_save is setup-only; it cannot be
     passed to api.format. Direct API/command calls still use
-    setup.format.mode.
-    Without a formatter, only template tags are formatted; ordinary files are
-    unchanged. Disable existing formatting mappings and save hooks, including
-    Conform's format_on_save, to avoid duplicate execution.
+    setup.format.mode. Without a formatter, only template tags are formatted;
+    ordinary files are unchanged. Disable existing formatting mappings and
+    save hooks, including Conform's format_on_save, to avoid duplicate
+    execution.
 
                                          *vimoi.api.put_all()*
 require("vimoi.api").put_all({opts})
@@ -1394,32 +1248,28 @@ require("vimoi.api").get_all({opts})
     Transfer all differences in the current diff, following put_hunk/get_hunk
     direction. No path argument, implicit diff opening, or preview promotion.
     Native plain-file diffs require exactly two visible diff buffers in the
-    tab.
-    opts.mode defaults to "interactive": ask placement choices, apply accepted
-    edits, then focus quickfix for unresolved edits. "atomic" cancels on any
-    rejected edit or unresolved choice, without a picker or quickfix.
-    "partial"
-    applies only unambiguous edits and notifies, without a picker or quickfix.
-    These policies apply when writing target changes back into a template.
-    Copying rendered output into target and native plain-file transfers copy
-    the
-    complete peer text. Current unsaved buffers take priority over disk.
+    tab. opts.mode defaults to "interactive": ask placement choices, apply
+    accepted edits, then focus quickfix for unresolved edits. "atomic" cancels
+    on any rejected edit or unresolved choice, without a picker or quickfix.
+    "partial" applies only unambiguous edits and notifies, without a picker or
+    quickfix. These policies apply when writing target changes back into a
+    template. Copying rendered output into target and native plain-file
+    transfers copy the complete peer text. Current unsaved buffers take
+    priority over disk.
 
     Return { merged, skipped, reasons } on immediate completion, or nil on
-    failure
-    or while rendering/selection is pending. merged/skipped count hunks with
-    applied/skipped edits; a partially merged hunk can count in both. reasons
-    is
-    an array of skipped edits, each with an optional reason string. A single
-    hunk
-    can contain several edits. No differences returns zero counts.
-    Successful interactive retries clear only their own current quickfix list;
-    other tools' lists are preserved. Files are never saved automatically.
+    failure or while rendering/selection is pending. merged/skipped count
+    hunks with applied/skipped edits; a partially merged hunk can count in
+    both. reasons is an array of skipped edits, each with an optional reason
+    string. A single hunk can contain several edits. No differences returns
+    zero counts. Successful interactive retries clear only their own current
+    quickfix list; other tools' lists are preserved. Files are never saved
+    automatically.
 
                                                *vimoi.api.fold()*
 require("vimoi.api").fold({command})
-    Apply and synchronize one of `zo`, `zc`, `za`, `zO`, `zC`, `zA`, `zR`,
-    or `zM` in the active diff session.
+    Apply and synchronize one of `zo`, `zc`, `za`, `zO`, `zC`, `zA`, `zR`, or
+    `zM` in the active diff session.
 
                                           *vimoi.api.goto_file()*
 require("vimoi.api").goto_file({opts})
@@ -1435,10 +1285,10 @@ require("vimoi.api").cancel_command()
 ==============================================================================
 LIMITATIONS                                                *vimoi-limitations*
 
-Transparent editing of chezmoi-encrypted source files is not provided.
-For repository encryption, git-crypt is recommended: after unlocking, source
-files and templates are ordinary text for chezmoi and vimoi. The local working
-tree remains plaintext; unlock it before using these files.
+Transparent editing of chezmoi-encrypted source files is not provided. For
+repository encryption, git-crypt is recommended: after unlocking, source files
+and templates are ordinary text for chezmoi and vimoi. The local working tree
+remains plaintext; unlock it before using these files.
 https://github.com/AGWA/git-crypt
 https://www.chezmoi.io/user-guide/encryption/transparent/
 
@@ -1467,50 +1317,41 @@ Rendering and write-back limitations:
 Managed template buffers use an output-free skeleton prelude to simulate
 chezmoi cat target: sourceFile is relative to the effective source root,
 targetFile is the managed absolute target, command is "cat", and args
-simulates
-the corresponding cat invocation. includeTemplate calls receiving the same
-data
-see these injected values too. This does not run chezmoi apply or change
-files.
-Unnamed buffers, unmanaged/source-only files, raw string traces, and init
-templates retain their native execute-template context.
+simulates the corresponding cat invocation. includeTemplate calls receiving
+the same data see these injected values too. This does not run chezmoi apply
+or change files. Unnamed buffers, unmanaged/source-only files, raw string
+traces, and init templates retain their native execute-template context.
 
 Entire define bodies remain opaque to source mapping, including blocks inside
 them. Their calls map output to call sites and require manual body edits.
 Nonempty blocks outside define are transparent: static text executed once can
 be merged automatically; repeated executions use the same restrictions as
-range.
-No sentinels are inserted inside whitespace/comment-only block bodies,
-preserving
-Go's Unicode-whitespace empty-definition semantics.
+range. No sentinels are inserted inside whitespace/comment-only block bodies,
+preserving Go's Unicode-whitespace empty-definition semantics.
 
 Source templates and rendered output must be valid UTF-8 text; binary output
 and other encodings are unsupported.
 
 Init templates named `.chezmoi.toml.tmpl`, `.chezmoi.yaml.tmpl`,
-`.chezmoi.yml.tmpl`,
-`.chezmoi.json.tmpl`, or `.chezmoi.jsonc.tmpl` are a special case. They map to
-`.chezmoi.configFile` and are rendered with `execute-template --init`, so
-init-only functions such as `prompt*Once` are available.
+`.chezmoi.yml.tmpl`, `.chezmoi.json.tmpl`, or `.chezmoi.jsonc.tmpl` are a
+special case. They map to `.chezmoi.configFile` and are rendered with
+`execute-template --init`, so init-only functions such as `prompt*Once` are
+available.
 
 Cache invalidation is best-effort. Watches cover the config directory, the
 source root, and data/template directories and ignore-file parents discovered
 at first CLI command/shared-template lookup or manual refresh. Subdirectories
 of `.chezmoitemplates` are watched too, but the plugin does not continuously
-track the entire source tree. Newly created or
-moved directories, failed/silent watches, and environment changes may need
-`require("vimoi.api").refresh()` for external edits. Successful start
-does not guarantee events on remote filesystems; use the forced buffer
-fallback
-for editor saves if needed. Symlinked directories are not
-traversed. Setup-time source-root and init mappings are not recomputed.
-The same invalidation clears rendered structure caches. Undetected changes to
-data, other included files, environment, or time-sensitive functions may leave
-cached
-dynamic output stale. Literal text is restored locally without waiting;
-structural or
-context changes are debounced by 500ms, while unchanged source/context
-versions reuse
+track the entire source tree. Newly created or moved directories,
+failed/silent watches, and environment changes may need
+`require("vimoi.api").refresh()` for external edits. Successful start does not
+guarantee events on remote filesystems; use the forced buffer fallback for
+editor saves if needed. Symlinked directories are not traversed. Setup-time
+source-root and init mappings are not recomputed. The same invalidation clears
+rendered structure caches. Undetected changes to data, other included files,
+environment, or time-sensitive functions may leave cached dynamic output
+stale. Literal text is restored locally without waiting; structural or context
+changes are debounced by 500ms, while unchanged source/context versions reuse
 the current output and mapping.
 
 ==============================================================================
@@ -1520,36 +1361,30 @@ Path navigation drops delayed picker results if the originating window is
 closed/replaced, focus changes, or the original buffer text changes.
 
 Run `:checkhealth vimoi` to inspect the Neovim requirement, configured
-executable,
-source/config paths selected during setup, gotmpl parser and
-highlights/injections
-queries. Open a template to also check the optional parser for its already
-configured host language; health reads existing state without inferring it
-again. A missing host
-parser uses Vim syntax fallback and does not prevent source mapping.
+executable, source/config paths selected during setup, gotmpl parser and
+highlights/injections queries. Open a template to also check the optional
+parser for its already configured host language; health reads existing state
+without inferring it again. A missing host parser uses Vim syntax fallback and
+does not prevent source mapping.
 
 Health does not call setup, launch chezmoi, render templates, load
-data/password
-helpers, or write files. Without successful CLI setup, it reports that paths
-have
-not been discovered. Config files are checked for existence/readability, not
-executed or validated; an absent default config is valid. After failed setup,
-inspect the original startup error too: health uses the last successful
-options
-or defaults. Saved target files are never automatically static write-backed;
-use explicit
-commands. Complex dynamic output changes require manual source editing.
+data/password helpers, or write files. Without successful CLI setup, it
+reports that paths have not been discovered. Config files are checked for
+existence/readability, not executed or validated; an absent default config is
+valid. After failed setup, inspect the original startup error too: health uses
+the last successful options or defaults. Saved target files are never
+automatically static write-backed; use explicit commands. Complex dynamic
+output changes require manual source editing.
 
 `gotmpl parser is unavailable`
-    Rendering and source mapping use the experimental tag collector. Install
-    a parser registering the gotmpl language for full template colors,
+    Rendering and source mapping use the experimental tag collector. Install a
+    parser registering the gotmpl language for full template colors,
     syntax-aware completion and template-reference navigation.
 
 `sentinel rendering differs from chezmoi cat`
     Strict validation found an environment-sensitive template. Disable
     `render.validate = false` only if the difference is understood, or use a
-    plain
-    chezmoi workflow for that template.
+    plain chezmoi workflow for that template.
 
 The two views scroll incorrectly
     Make sure both windows belong to the same active diff session. The plugin
@@ -1558,8 +1393,8 @@ The two views scroll incorrectly
 
 Host-language highlighting is incomplete
     Check that a parser exists for the target filetype. If it does, the
-    template may split an incomplete statement across dynamic regions; this
-    is an expected limitation described in |vimoi-highlighting|.
+    template may split an incomplete statement across dynamic regions; this is
+    an expected limitation described in |vimoi-highlighting|.
 
 For Chinese help, set `helplang`: >vim
 
