@@ -586,8 +586,10 @@ Highlighting, diagnostics, completion, formatting, diff and preview share each
 source's rendered output. Literal edits usually update output immediately;
 structure or context changes wait for render.debounce before rendering. On
 first opening a managed template, render.validate defaults to checking the
-on-disk source's rendered output against chezmoi cat. Failure requires
-reopening the file; editing or saving does not retry it. Source-only
+skeleton output against the original on-disk template, both executed with
+chezmoi execute-template in the same context. Ignored templates are checked
+too. Failure requires reopening the file; editing or saving does not retry
+it. Source-only
 templates, init templates and diff_buffers skip this validation.
 
 Each source has one read-only output buffer shared by preview, diff, rendered
@@ -951,8 +953,9 @@ require("vimoi.api").diff_buffers({source_buf}, {target_buf}, {opts})
     Compare two different loaded buffers in source/target order. Accepts
     unnamed and scratch buffers; 0 means the current buffer. The source is
     always rendered as a chezmoi template using configured data and gets
-    filetype gotmpl. No source/target path lookup or chezmoi cat validation is
-    performed, even when render.validate is true. Buffer names are preserved.
+    filetype gotmpl. No source/target path lookup or initial rendering
+    validation is performed, even when render.validate is true. Buffer names
+    are preserved.
     Optional `filetype` sets the source host language and target filetype.
     Otherwise use the target's current filetype, falling back to detection
     from its name and contents. Supports template hunk operations and all-hunk
@@ -1314,7 +1317,7 @@ Rendering and write-back limitations:
 - Guaranteed valid host-language injections for incomplete template
   fragments; see |vimoi-highlighting|.
 
-Managed template buffers use an output-free skeleton prelude to simulate
+Managed template buffers use an output-free prelude to simulate
 chezmoi cat target: sourceFile is relative to the effective source root,
 targetFile is the managed absolute target, command is "cat", and args
 simulates the corresponding cat invocation. includeTemplate calls receiving
@@ -1381,9 +1384,10 @@ output changes require manual source editing.
     parser registering the gotmpl language for full template colors,
     syntax-aware completion and template-reference navigation.
 
-`sentinel rendering differs from chezmoi cat`
-    Strict validation found an environment-sensitive template. Disable
-    `render.validate = false` only if the difference is understood, or use a
+`sentinel rendering differs from original template output`
+    The mapping skeleton changed the template output, or separate executions
+    produced different results. Set `render.validate = false` only if the
+    difference is understood, or use a
     plain chezmoi workflow for that template.
 
 The two views scroll incorrectly

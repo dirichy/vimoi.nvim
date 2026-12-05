@@ -56,6 +56,11 @@ Markdown 预览器不一定支持 MP4 内嵌，可直接用浏览器打开 `docs
 默认 `python3 tests/run.py` 先运行 Lua 测试，再调用同一 build；`--skip-demos` 只运行测试。
 Lua 测试支持 Neovim 0.11+，录制使用 CI 固定的 Neovim 0.12 环境。
 
+在 Codex 中运行测试须申请提权，在沙箱外执行（`sandbox_permissions = "require_escalated"`），
+不需要 `sudo`。沙箱内真实 LuaLS 集成测试可能报 `Lua LSP did not initialize`；
+相同测试在沙箱外可通过，具体受限机制尚未确定。全套测试及单独运行 `host_lsp.lua` 均按此要求执行，
+不要通过延长等待、跳过测试或替换真实 LuaLS 绕过失败。
+
 ## 依赖、字体和样式
 
 需要 Python 3、VHS、ttyd、FFmpeg / ffprobe、Chromium、Neovim、chezmoi、

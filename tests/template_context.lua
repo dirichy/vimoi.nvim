@@ -139,7 +139,7 @@ util.set_buffer_text(first, plain)
 local init = assert(await(map.trace, plain, { buf = first, init = true }))
 assert(init.prefix == "" and init.output == assert(await(cli.execute_template, plain, { init = true })))
 cli.run = run
--- Real views must share the managed context with strict cat validation and
+-- Real views must share the managed context with original-template validation and
 -- preview; a preview's scratch URI must never become .chezmoi.targetFile.
 local expected = oracle("alpha")
 vim.fn.writefile(util.text_lines(expected), target_root .. "/.alpha")
@@ -162,6 +162,39 @@ assert(util.buffer_text(session.target_buf) == expected)
 sessions.close(session)
 vim.api.nvim_buf_delete(first, { force = true })
 vim.api.nvim_buf_delete(unnamed, { force = true })
+
+-- Ignore rules must not prevent validating the skeleton against untouched source.
+vim.fn.writefile({ ".alpha" }, managed_root .. "/.chezmoiignore")
+cli.invalidate()
+local original_runs, skeleton_runs, cat_runs = 0, 0, 0
+cli.run = function(args, opts)
+  if args[1] == "cat" then
+    cat_runs = cat_runs + 1
+  elseif args[1] == "execute-template" then
+    if opts.stdin:find("\255", 1, true) then
+      skeleton_runs = skeleton_runs + 1
+    else
+      original_runs = original_runs + 1
+    end
+  end
+  return run(args, opts)
+end
+vim.api.nvim_buf_delete(vim.fn.bufnr(managed_root .. "/dot_alpha.tmpl"), { force = true })
+local ignored = buffer("alpha")
+local rendered, failure
+require("vimoi.render").register(ignored, function(state, err)
+  rendered, failure = state, err
+end, { once = true })
+assert(vim.wait(5000, function()
+  return rendered ~= nil or failure ~= nil
+end, 5))
+assert(rendered and not failure, failure)
+assert(rendered.initialized and util.buffer_text(rendered.buf) == expected)
+assert(original_runs == 1 and skeleton_runs == 1 and cat_runs == 0)
+require("vimoi.editor.diagnostic").update(ignored)
+assert(#vim.diagnostic.get(ignored, { namespace = vim.api.nvim_create_namespace("vimoi-diagnostics") }) == 0)
+cli.run = run
+vim.api.nvim_buf_delete(ignored, { force = true })
 vim.fn.delete(root, "rf")
 print(
   "template context: cat equality, nested includes, argument types, .chezmoiroot, quoting, caches, inference and rename verified"

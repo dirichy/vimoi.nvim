@@ -459,7 +459,8 @@ Conform 沿用已有的宿主 filetype formatter 配置。函数签名、示例�
 
 高亮、诊断、补全、格式化、diff 和 preview 共用每个 source 的渲染结果。
 静态文本修改通常直接更新输出；结构或上下文变化按 render.debounce 延迟渲染。
-首次打开受管理模板时，默认比较磁盘 source 的渲染结果与 chezmoi cat 输出。
+首次打开受管理模板时，默认通过 chezmoi execute-template 在相同上下文中分别执行
+骨架和磁盘上的原模板，并比较输出；被 ignore 的模板也会校验。
 校验失败后需重新打开文件才能重试；仅编辑或保存不会重试。无 target 的模板、
 init 模板及 diff_buffers 跳过此校验。
 
@@ -762,7 +763,7 @@ require("vimoi.api").diff_files({source}, {target}, {opts})
 require("vimoi.api").diff_buffers({source_buf}, {target_buf}, {opts})
     按 source/target 顺序比较两个不同的已加载 buffer，支持未命名和 scratch buffer；
     0 表示当前 buffer。source 始终使用配置数据按 chezmoi 模板渲染，filetype 设为
-    gotmpl。不查询 source/target 路径，也不执行 chezmoi cat 校验，即使配置了
+    gotmpl。不查询 source/target 路径，也不执行 首次渲染校验，即使配置了
     render.validate = true。保留 buffer 名称。
     可选的 `filetype` 指定 source 宿主语言和 target filetype；省略时使用 target
     当前的 filetype，再回退到根据名称和内容识别。支持模板 hunk 操作和 批量传递，
@@ -1058,7 +1059,7 @@ https://www.chezmoi.io/user-guide/encryption/transparent/
   可推算的静态位置有歧义时，使用交互选择。
 - 保证不完整模板片段的宿主语言 injection 始终合法；参见 |vimoi-highlighting|。
 
-受管理模板 buffer 通过不产生输出的骨架前缀模拟 chezmoi cat target：sourceFile 相对
+受管理模板 buffer 通过不产生输出的前缀模拟 chezmoi cat target：sourceFile 相对
 实际 source root，targetFile 为对应受管理目标的绝对路径，command 为 "cat"，args
 模拟该次 cat 调用。传入相同 data 的 includeTemplate 同样能读取这些注入值。不会
 因此执行 chezmoi apply 或修改文件。无名 buffer、未受管理/source-only 文件、原始
@@ -1103,8 +1104,8 @@ CLI setup 未成功时说明路径尚未发现。config 只检查存在性和可
 `gotmpl Tree-sitter parser is required`
     安装并启用注册为 `gotmpl` 语言的 Tree-sitter parser，然后重新打开 buffer。
 
-`sentinel rendering differs from chezmoi cat`
-    严格校验发现了依赖执行环境的模板。只有明确理解差异后才应设置 `render.validate = false`，
+`sentinel rendering differs from original template output`
+    位置映射骨架改变了模板输出，或两次执行产生了不同结果。只有明确理解差异后才应设置 `render.validate = false`，
     否则应当对该模板使用普通 chezmoi 工作流。
 
 两个视图滚动不正确

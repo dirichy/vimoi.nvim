@@ -30,7 +30,7 @@ source_map.trace_async = function(source, opts, callback)
   requests[#requests + 1] = { source = source, opts = opts, callback = callback }
 end
 cli.run = function(args, opts)
-  if args[1] == "cat" then
+  if args[1] == "execute-template" and not opts.stdin:find("\255", 1, true) then
     assert(opts and opts.callback, "initial validation must not block")
     local job = { cancelled = false }
     function job.cancel()
@@ -162,7 +162,7 @@ end))
 deliver(requests[#requests])
 assert(#validations == validations_before and vim.wo[pair.source_win].diff)
 
--- Closing during cat validation cancels that process and rejects its late result.
+-- Closing during original-template validation cancels that process and rejects its late result.
 pair = open("closed-during-validation", true)
 deliver(pair.request)
 local validation_job = validation_jobs[#validation_jobs]
@@ -254,7 +254,7 @@ for _, outcome in ipairs({ "success", "cancel", "close", "failure" }) do
   local validation = validation_jobs[#validation_jobs]
   local waiting = dofile("tests/helpers/waiting.lua")
   assert(require("vimoi.api").put_hunk() == nil and waiting())
-  assert(util.buffer_text(pair.target_buf) == "value=B\n", "merge skipped initial cat validation")
+  assert(util.buffer_text(pair.target_buf) == "value=B\n", "merge skipped initial original-template validation")
   if outcome == "cancel" then
     vim.fn.maparg("q", "n", false, true).callback()
   elseif outcome == "close" then
@@ -282,7 +282,7 @@ for _, outcome in ipairs({ "success", "cancel", "close", "failure" }) do
   end
 end
 
--- Strict cat validation is asynchronous too, including edits while it waits.
+-- Strict original-template validation is asynchronous too, including edits while it waits.
 pair = open("validation", true)
 deliver(pair.request)
 assert((view_for_buffer(pair.source_buf) or {}).loading)

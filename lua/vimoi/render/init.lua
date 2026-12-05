@@ -20,7 +20,7 @@ local cli = require("vimoi.core.cli")
 ---@field once? boolean Unregister after the first result.
 ---@field initial? boolean Deliver an already current result; defaults to true.
 ---@field validate? boolean Override the source session’s validation mode.
----@field target? string Explicit cat target when overriding validation for a file pair.
+---@field target? string Explicit target path when overriding validation for a file pair.
 
 ---@class VimoiSourceSession
 ---@field buf integer Read-only rendered buffer shared by all consumers.
@@ -43,7 +43,7 @@ local cli = require("vimoi.core.cli")
 ---@field request? table Identity of the current render request.
 ---@field cancelled? boolean Explicit cancellation also blocks a queued render.
 ---@field validate boolean
----@field validation_target? string Explicit cat target; otherwise use the managed target.
+---@field validation_target? string Explicit target path; otherwise use the managed target.
 ---@field target_path? string Managed target corresponding to source_path.
 ---@field initialized? boolean Nil while constructing; false caches construction failure, true enables rendering.
 ---@field job? { cancel: fun(), cancelled?: boolean }
@@ -383,14 +383,14 @@ local function construct(source, state)
     end
     util.async(function()
       local source_map = require("vimoi.render.source_map")
-      local target = assert(state.validation_target or state.target_path)
       local source_path = api.nvim_buf_get_name(source)
       local baseline, err = util.read_file(source_path)
       local trace, actual
+      local prefix = source_map.context_prefix(source, false)
       if baseline then
         trace, err, actual = util.await(function(done)
           local jobs, remaining, settled = {}, 2, false
-          local render_error, cat_error
+          local render_error, original_error
           local construction = { cancelled = false }
           state.job = construction
           function construction.cancel()
@@ -413,7 +413,7 @@ local function construct(source, state)
               end
             end
             remaining = remaining - 1
-            local error = render_error or cat_error
+            local error = render_error or original_error
             if remaining > 0 and not error then
               return
             end
@@ -425,23 +425,18 @@ local function construct(source, state)
             end
             done(trace, error, actual)
           end
-          -- Start cat first; its process runs while the skeleton is prepared/rendered.
-          jobs[1] = cli.run({ "cat", target }, {
-            text = false,
+          -- Execute the untouched source with the same context as the skeleton.
+          jobs[1] = cli.execute_template(prefix .. baseline, {
             callback = function(output, error)
-              actual, cat_error = output, error
+              actual, original_error = output, error
               finish()
             end,
           })
           if not settled then
-            jobs[2] = source_map.trace_async(
-              baseline,
-              { prefix = source_map.context_prefix(source, false) },
-              function(result, error)
-                trace, render_error = result, error
-                finish()
-              end
-            )
+            jobs[2] = source_map.trace_async(baseline, { prefix = prefix }, function(result, error)
+              trace, render_error = result, error
+              finish()
+            end)
           end
         end)
       end
@@ -449,7 +444,7 @@ local function construct(source, state)
         return
       end
       if trace and actual and actual ~= trace.output then
-        err = "sentinel rendering differs from `chezmoi cat`; this template uses an unsupported render context"
+        err = "sentinel rendering differs from original template output"
       end
       if state.job and state.job.cancelled then
         cancel(source, state)
