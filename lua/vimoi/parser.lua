@@ -96,6 +96,28 @@ local function tokenize(source)
   end
 end
 
+---Whether a source byte is inside an action, including delimiters and unfinished tags.
+---Independent of rendering; delimiters inside strings/comments stay opaque.
+---@param source string
+---@param byte integer Zero-based byte offset.
+---@return boolean
+function M.in_tag(source, byte)
+  local next_token = tokenize(source)
+  local inside = false
+  while true do
+    local token, first, last = next_token()
+    if not token or first > byte + 1 then
+      return inside
+    elseif token == "{{" or token == "{{-" then
+      inside = true
+    elseif byte < last then
+      return true
+    else
+      inside = false
+    end
+  end
+end
+
 ---Collect action boundaries and opaque define ranges; block bodies remain visible.
 ---Offsets are zero-based and end-exclusive, matching the Tree-sitter collector.
 ---@param source string

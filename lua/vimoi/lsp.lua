@@ -1,4 +1,14 @@
 local M = {}
+local function in_tag(buf)
+  buf = buf == 0 and vim.api.nvim_get_current_buf() or buf
+  local win = buf == vim.api.nvim_get_current_buf() and vim.api.nvim_get_current_win() or vim.fn.bufwinid(buf)
+  if win < 0 then
+    return false
+  end
+  local cursor = vim.api.nvim_win_get_cursor(win)
+  local byte = vim.api.nvim_buf_get_offset(buf, cursor[1] - 1) + cursor[2]
+  return require("vimoi.parser").in_tag(require("vimoi.core.util").buffer_text(buf), byte)
+end
 
 -- Keep ordinary buffers on Neovim's own implementation, including user handlers.
 local function request(name, opts, argument)
@@ -8,6 +18,13 @@ local function request(name, opts, argument)
       return vim.lsp.buf[name](argument, opts)
     end
     return vim.lsp.buf[name](opts)
+  end
+  if name ~= "document_symbol" and in_tag(buf) then
+    -- Tags have no host position. Keep Vim's text-based declaration lookup.
+    if name == "definition" or name == "declaration" then
+      vim.cmd.normal({ args = { name == "definition" and "gd" or "gD" }, bang = true })
+    end
+    return
   end
   return require("vimoi.editor.lsp").request(name, opts, argument)
 end

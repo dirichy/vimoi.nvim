@@ -1016,6 +1016,13 @@ require("vimoi.lsp")
     Choose direct mappings (|vimoi-lsp-keymaps|) or an optional user-managed
     override (|vimoi-lsp-override|).
 
+    Inside template tags, definition() and declaration() run native normal!
+    gd and gD. They search source text without LSP or rendering, preserving
+    Neovim's declaration-search behavior and limitations; template scopes are
+    not analyzed. Other position-based actions skip tags instead of querying
+    rendered output. hover() still previews tag output; document_symbol()
+    remains a whole rendered-document query. Static host code uses the host LSP.
+
                                          *vimoi.lsp.definition()*
                                          *vimoi.lsp.declaration()*
                                          *vimoi.lsp.type_definition()*

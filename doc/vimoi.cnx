@@ -810,6 +810,11 @@ require("vimoi.lsp")
     gotmpl 源码通过共享渲染 buffer 和 source map 工作。不额外增加默认按键。
     可选择直接映射（|vimoi-lsp-keymaps|），或由用户配置覆盖原生入口（|vimoi-lsp-override|）。
 
+    在模板 tag 内，definition() 和 declaration() 执行原生 normal! gd、gD，
+    无需 LSP 或渲染即可查找源码。沿用 Neovim 声明查找的行为和限制，不分析模板作用域。
+    其他按位置查询的操作跳过 tag，不查询渲染输出。hover() 仍预览 tag 输出；
+    document_symbol() 仍查询完整渲染文档。静态宿主代码继续使用宿主 LSP。
+
                                          *vimoi.lsp.definition()*
                                          *vimoi.lsp.declaration()*
                                          *vimoi.lsp.type_definition()*
