@@ -268,6 +268,7 @@ function M.edit_output(source, map, edit, opts)
   local trace = assert(M.snapshot(source))
   local output = state.buf
   local result, issues, output_tick
+  local cancelled = false
   local function valid()
     return buffers[source] == state
       and api.nvim_buf_is_loaded(source)
@@ -290,8 +291,11 @@ function M.edit_output(source, map, edit, opts)
     api.nvim_buf_call(output, function()
       accepted, edit_error = edit(output)
     end)
-    if accepted == false or edit_error then
-      error(edit_error or "output edit cancelled", 0)
+    if edit_error then
+      error(edit_error, 0)
+    elseif accepted == false then
+      cancelled = true
+      return
     end
     if not valid() then
       error("source or rendering context changed; output edit cancelled", 0)
@@ -323,6 +327,9 @@ function M.edit_output(source, map, edit, opts)
   end
   if not ok then
     return nil, tostring(err), issues
+  end
+  if cancelled then
+    return
   end
   return #result.edits > 0, nil, result.reasons, result.edits
 end
@@ -741,6 +748,21 @@ local function update_automatic(source)
 end
 
 local group = api.nvim_create_augroup("vimoi-sessions", { clear = true })
+api.nvim_create_autocmd({ "LspAttach", "LspDetach" }, {
+  group = group,
+  callback = function(args)
+    local source = vim.b[args.buf].vimoi_output_source
+    if not source or not api.nvim_buf_is_valid(source) then
+      return
+    end
+    -- Detach also runs while source unload is retiring its rendered buffer.
+    api.nvim_exec_autocmds("User", {
+      pattern = "Vimoi" .. args.event,
+      modeline = false,
+      data = { bufnr = source, output_buf = args.buf, client_id = args.data.client_id },
+    })
+  end,
+})
 api.nvim_create_autocmd("FileType", {
   group = group,
   callback = function(args)

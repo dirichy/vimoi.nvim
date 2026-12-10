@@ -23,10 +23,10 @@ assert(require("vimoi.api").format({
   gotmpl = false,
   formatter = function(output)
     local err
-    conform.format({ bufnr = output, async = false }, function(message)
+    local ran = conform.format({ bufnr = output, async = false }, function(message)
       err = message
     end)
-    return err == nil, err
+    return not ran or err == nil
   end,
 }))
 assert(util.buffer_text(buf) == 'local x = 1\n{{ "-- generated" }}\n')

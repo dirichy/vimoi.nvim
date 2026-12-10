@@ -73,6 +73,10 @@ vim.api.nvim_create_autocmd("FileType", {
 
 These mappings apply only to `gotmpl` buffers and override global mappings for those keys. Use `FileType` rather than `LspAttach`: the host LSP attaches to the rendered buffer. Adjust the keys to match your configuration; see [:help vimoi.lsp](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#vimoi.lsp) for available actions and options.
 
+For setup that depends on server capabilities, use the [User VimoiLspAttach / VimoiLspDetach events](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#vimoi-lsp-events). Their `event.data` contains the source `bufnr`, rendered `output_buf` and `client_id`: check capabilities against `output_buf`, then configure `bufnr`. Register handlers before opening templates.
+
+For automatic symbol highlighting, register `lsp.document_highlight()` on `CursorHold` after checking `textDocument/documentHighlight`, and `lsp.clear_references()` on cursor movement. Template highlighting silently skips unavailable host servers, rendered output or cursor mappings.
+
 ### Formatting
 
 Use [:VimoiFormat](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#%3AVimoiFormat) to arrange template-tag indentation and structure.
@@ -187,10 +191,10 @@ This example provides everyday mappings and optional [Conform](https://github.co
     format = {
       formatter = function(bufnr)
         local err
-        require("conform").format({ bufnr = bufnr, async = false }, function(message)
+        local ran = require("conform").format({ bufnr = bufnr, async = false }, function(message)
           err = message
         end)
-        return err == nil, err
+        return not ran or err == nil
       end,
       format_on_save = true,
     },
@@ -230,7 +234,7 @@ require("blink.cmp").setup({
 
 Disable automatic brackets in gotmpl to avoid adding ordinary function-call parentheses to template functions. Host-language candidates come from enabled LSP servers.
 
-The formatter function chooses the tool, client and timeout; return `false, err` or raise an error to cancel write-back. Conform, blink.cmp, LSP and nvim-lint integrations are all optional.
+The formatter function chooses the tool, client and timeout; return `false, err` or raise an error to cancel write-back with a notification. Return `false` alone to cancel silently when the tool already reported the error. The Conform example leaves notifications to Conform and skips host formatting when no formatter is available. Conform, blink.cmp, LSP and nvim-lint integrations are all optional.
 
 See [:help vimoi-setup](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#vimoi-setup) and [:help vimoi-completion](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#vimoi-completion) for more configuration and other integrations.
 

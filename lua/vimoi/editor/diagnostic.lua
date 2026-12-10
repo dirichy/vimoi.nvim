@@ -137,7 +137,8 @@ local function update_host(buf, map)
       if started and job then
         state.jobs[#state.jobs + 1] = job
       elseif not started then
-        util.notify(tostring(job), "diagnostic", vim.log.levels.WARN)
+        -- Match nvim-lint's try_lint handling of caught Lua errors.
+        vim.notify_once(tostring(job), vim.log.levels.WARN)
       end
     end
   end)

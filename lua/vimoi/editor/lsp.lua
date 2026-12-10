@@ -148,7 +148,8 @@ function M.request(name, opts, argument)
   vim.validate("name", name, "string")
   vim.validate("opts", opts, "table", true)
   local method = assert(methods[name], "unsupported host LSP feature: " .. name)
-  opts = opts or {}
+  -- CursorHold callers should quietly skip unavailable host highlights.
+  opts = opts or { silent = name == "document_highlight" }
   local request = host.snapshot(opts, name == "document_symbol")
   if not request then
     return

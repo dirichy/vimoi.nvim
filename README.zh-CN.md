@@ -172,6 +172,10 @@ vim.api.nvim_create_autocmd("FileType", {
 
 这些映射只作用于 `gotmpl` buffer，并覆盖相同按键的全局映射。使用 `FileType` 而非 `LspAttach`，因为宿主 LSP 绑定在渲染 buffer 上。按键可按个人习惯调整；完整操作及参数见 [:help vimoi.lsp](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#vimoi.lsp)。
 
+需要按服务器能力配置时，使用 [User VimoiLspAttach / VimoiLspDetach 事件](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#vimoi-lsp-events)。`event.data` 包含源码 `bufnr`、渲染 `output_buf` 和 `client_id`：用 `output_buf` 检查能力，再配置 `bufnr`。请在打开模板前注册事件处理。
+
+自动符号高亮可在确认支持 `textDocument/documentHighlight` 后，为 `CursorHold` 注册 `lsp.document_highlight()`，移动光标时调用 `lsp.clear_references()`。模板高亮在宿主服务、渲染结果或光标映射不可用时静默跳过。
+
 ### 格式化
 
 [:VimoiFormat](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#%3AVimoiFormat) 默认整理模板标签的缩进和结构。
@@ -224,13 +228,13 @@ Vimoi 不绑定特定的格式化插件。通过一个[同步 formatter 函数](
     format = {
       formatter = function(bufnr)
         local err
-        require("conform").format({
+        local ran = require("conform").format({
           bufnr = bufnr,
           async = false,
         }, function(message)
           err = message
         end)
-        return err == nil, err
+        return not ran or err == nil
       end,
       -- format_on_save = true,
     },
@@ -272,6 +276,8 @@ require("blink.cmp").setup({
 ```
 
 禁用 gotmpl 中的自动括号，避免为模板函数添加普通函数调用的括号。
+
+formatter 返回 `false, err` 或抛错会取消写回并通知；只返回 `false` 可静默取消，适用于工具已自行报错的情况。Conform 示例由 Conform 自行通知，无可用 formatter 时跳过宿主格式化。
 
 Conform、blink.cmp、LSP 和 nvim-lint 均为可选集成。完整配置及其他接入方式见 [:help vimoi-setup](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#vimoi-setup)。
 

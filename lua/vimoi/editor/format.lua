@@ -217,7 +217,9 @@ function M.format(opts)
       accepted, err = config.formatter(buf)
     end)
     if not ok or accepted == false or err then
-      util.notify(tostring(ok and (err or "formatting cancelled") or raised), "format", vim.log.levels.WARN)
+      if not ok or err then
+        util.notify(tostring(ok and err or raised), "format", vim.log.levels.WARN)
+      end
       return
     end
     return util.buffer_text(buf) ~= before

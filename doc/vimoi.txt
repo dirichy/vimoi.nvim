@@ -402,6 +402,9 @@ plugins are not integrated. Host parsers are optional for diagnostics. Set
 diagnostics = { host = false } to disable host projection and lint separately;
 native LSP attachments are retained.
 
+Linter notifications follow nvim-lint: caught Lua errors are notified once;
+process-start failures and nonzero exits retain nvim-lint's own notifications.
+
 Diagnostics preserve provider source, severity and code. Messages use [gotmpl]
 for template errors or [host:<filetype>] for host diagnostics. Static
 locations map precisely. Dynamic output points to its generating template
@@ -576,8 +579,9 @@ Conform integration                                            *vimoi-conform*
 
 Set format.formatter to a synchronous function calling Conform with the
 supplied buffer. Conform keeps its existing host-filetype formatter
-configuration. See |vimoi.api.format()| for the signature, example and shared
-save hook.
+configuration. The example leaves notifications to Conform, skips unavailable
+formatters and cancels write-back silently after a formatting error.
+See |vimoi.api.format()| for the signature, example and shared save hook.
 
 ==============================================================================
 RENDERING, CACHING AND REFRESH                               *vimoi-rendering*
@@ -1044,6 +1048,8 @@ require("vimoi.lsp")
     document_highlight(), clear_references()
     Highlights clear on the next cursor move, edit or buffer leave. Use
     clear_references() to clear them immediately, as with the native function.
+    In templates, document_highlight() silently skips unavailable host servers,
+    rendered output or cursor mappings, so it can be used in CursorHold autocmds.
 
                                          *vimoi.lsp.rename()*
     rename(new_name, opts)
@@ -1105,6 +1111,52 @@ require("vimoi.lsp")
     Hints display labels only; hint links, tooltips, resolve and edits are not
     provided. Tokens use host-filetype @lsp groups and require
     semanticTokens/full.
+
+                                                    *vimoi-lsp-events*
+    User VimoiLspAttach / VimoiLspDetach
+    Fired when a host client attaches to or detaches from a template's rendered
+    buffer, including detach during rendered-buffer or source teardown. Each
+    client emits its own event. Ordinary buffers and clients attached directly
+    to template source do not emit these events.
+
+    Both events provide event.data:
+      bufnr       Template source buffer to configure.
+      output_buf  Rendered buffer used for host capability checks.
+      client_id   Native LSP client ID.
+    Use event.data.bufnr, not event.buf; the current buffer is not changed.
+    These events describe client attachment, not rendering or cursor-mapping
+    readiness. Register handlers before opening templates; existing attachments
+    are not replayed. For example, to enable automatic symbol highlights: >lua
+    local group = vim.api.nvim_create_augroup("host_highlights", { clear = true })
+    local lsp = require("vimoi.lsp")
+    vim.api.nvim_create_autocmd("User", {
+      group = group,
+      pattern = "VimoiLspAttach",
+      callback = function(event)
+        local data = event.data
+        local client = vim.lsp.get_client_by_id(data.client_id)
+        if not client or not client:supports_method(
+          "textDocument/documentHighlight", data.output_buf
+        ) then
+          return
+        end
+        vim.api.nvim_clear_autocmds({ group = group, buffer = data.bufnr })
+        vim.api.nvim_create_autocmd({ "CursorHold", "CursorHoldI" }, {
+          group = group, buffer = data.bufnr,
+          callback = lsp.document_highlight,
+        })
+        vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "BufLeave" }, {
+          group = group, buffer = data.bufnr,
+          callback = function() lsp.clear_references() end,
+        })
+      end,
+    })
+<
+    Use VimoiLspDetach to release your own client-specific state. Like native
+    LspDetach, it runs before the client is removed; exclude data.client_id
+    when checking for other clients. One client's detach does not mean all host
+    clients have detached. A destroyed output_buf must not be reused for checks.
+    The example's idle requests silently skip unavailable host highlights.
 
                                                     *vimoi-lsp-keymaps*
     Direct calls and mappings Map existing LSP keys to vimoi.lsp instead of
@@ -1178,10 +1230,11 @@ require("vimoi.api").format({opts})
     it is the original buffer. It is current during the call, with its
     filetype and enabled language clients. Edit it synchronously in place
     without saving. Do not edit the source template directly from the
-    formatter. Normal return (nil or true) is success. Return false, a non-nil
-    second result, or raise an error to report failure. Template draft changes
-    are discarded; ordinary files keep the formatter's native edits and undo
-    behavior on failure. mode applies only to template write-back, not to
+    formatter. Normal return (nil or true) is success. Return false without a
+    second result to cancel silently when the tool already reported its error.
+    A non-nil second result or raised error reports failure. Template draft
+    changes are discarded; ordinary files keep the formatter's native edits
+    and undo behavior on failure. mode applies only to template write-back, not to
     ordinary-file formatting. Whether anything changed is determined from the
     resulting text, not ok. The function must finish before returning: no
     async edits. It owns formatter selection, client filters and timeouts. For
@@ -1191,10 +1244,10 @@ require("vimoi.api").format({opts})
         format = {
           formatter = function(bufnr)
             local err
-            require("conform").format({ bufnr = bufnr, async = false }, function(message)
+            local ran = require("conform").format({ bufnr = bufnr, async = false }, function(message)
               err = message
             end)
-            return err == nil, err
+            return not ran or err == nil
           end,
         },
       })
@@ -1224,7 +1277,7 @@ require("vimoi.api").format({opts})
     operation. Host runs first; failure stops gotmpl. If gotmpl fails,
     successful host edits remain. Successful combined formatting shares one
     undo step. Files are not saved. Return true on changes, false on no
-    changes, nil on failure with notice.
+    changes, nil on failure or cancellation. Silent cancellation adds no notice.
 
     api.format handles template and ordinary buffers without filetype checks.
     Configure the built-in mapping and save hook in setup: >lua

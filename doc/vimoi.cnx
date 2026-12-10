@@ -316,6 +316,8 @@ vim.api.nvim_get_namespaces()["vimoi-diagnostics"] 取得 namespace。
 隐藏渲染 buffer 的 FileType 事件通过原生机制启用用户已配置的 LSP；nvim-lint
 只运行支持 stdin 的检查器。只读磁盘的检查器和其他检查插件暂不接入。此检查不依赖
 宿主 Tree-sitter parser。diagnostics = { host = false } 可单独关闭宿主诊断。
+检查器通知遵循 nvim-lint：捕获到的 Lua 异常只提示一次；进程启动失败及非零退出
+保留 nvim-lint 自身的通知行为。
 保留诊断原有来源、级别和错误码。诊断消息前缀为 [gotmpl]（模板错误）或
 [host:<filetype>]（投影后的宿主诊断）。静态位置精确映射，动态输出指向生成它的模板区域并
 标注 template-generated。重复源码位置会去重，无法明确定位的位置跳过；只检查实际
@@ -451,7 +453,8 @@ buffer 只读/不可修改时拒绝操作。不以实验性标签收集器代替
 Conform 集成                                      *vimoi-conform*
 
 format.formatter 使用同步函数调用 Conform，并传入收到的 buffer。
-Conform 沿用已有的宿主 filetype formatter 配置。函数签名、示例和共用保存 hook
+Conform 沿用已有的宿主 filetype formatter 配置。示例由 Conform 自行通知，无可用
+formatter 时跳过宿主格式化，格式化失败时静默取消写回。函数签名、示例和共用保存 hook
 见 |vimoi.api.format()|。
 
 ==============================================================================
@@ -834,6 +837,8 @@ require("vimoi.lsp")
                                          *vimoi.lsp.clear_references()*
     document_highlight()、clear_references()
     高亮在下一次移动光标、修改文本或离开 buffer 时清除；clear_references() 可立即清除。
+    模板的 document_highlight() 在宿主服务、渲染结果或光标映射不可用时静默跳过，
+    可直接用于 CursorHold autocmd。
 
                                          *vimoi.lsp.rename()*
     rename(new_name, opts)
@@ -882,6 +887,49 @@ require("vimoi.lsp")
     更改 filetype 或销毁 source 释放状态。等待结果时保留旧装饰，忽略生成内容并去重循环。
     Hints 仅显示 label，不提供链接、tooltip、resolve 或 hint 编辑。
     语义 token 使用宿主 filetype 的 @lsp 高亮组，需要 semanticTokens/full。
+
+                                                    *vimoi-lsp-events*
+    User VimoiLspAttach / VimoiLspDetach
+    宿主客户端绑定到模板的渲染 buffer 或从中分离时触发；销毁渲染 buffer 或关闭源码
+    时也会触发分离事件。每个客户端分别触发事件。普通 buffer，以及直接绑定到模板源码
+    的客户端，不触发这些事件。
+
+    两种事件均提供 event.data：
+      bufnr       待配置的模板源码 buffer。
+      output_buf  检查宿主能力所用的渲染 buffer。
+      client_id   原生 LSP 客户端 ID。
+    使用 event.data.bufnr，不要使用 event.buf；事件不会切换当前 buffer。
+    事件只表示客户端绑定，不保证渲染或光标映射就绪。请在打开模板前注册处理函数，
+    已有的绑定不会补发事件。例如，按能力启用自动符号高亮： >lua
+    local group = vim.api.nvim_create_augroup("host_highlights", { clear = true })
+    local lsp = require("vimoi.lsp")
+    vim.api.nvim_create_autocmd("User", {
+      group = group,
+      pattern = "VimoiLspAttach",
+      callback = function(event)
+        local data = event.data
+        local client = vim.lsp.get_client_by_id(data.client_id)
+        if not client or not client:supports_method(
+          "textDocument/documentHighlight", data.output_buf
+        ) then
+          return
+        end
+        vim.api.nvim_clear_autocmds({ group = group, buffer = data.bufnr })
+        vim.api.nvim_create_autocmd({ "CursorHold", "CursorHoldI" }, {
+          group = group, buffer = data.bufnr,
+          callback = lsp.document_highlight,
+        })
+        vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "BufLeave" }, {
+          group = group, buffer = data.bufnr,
+          callback = function() lsp.clear_references() end,
+        })
+      end,
+    })
+<
+    可用 VimoiLspDetach 清理自己维护的客户端状态。与原生 LspDetach 一样，它在客户端
+    被移除前触发；检查其他客户端时需排除 data.client_id。一个客户端分离不代表所有
+    宿主客户端都已分离。output_buf 销毁后不能继续用于能力检查。
+    示例保留的空闲高亮请求会静默跳过不可用的宿主高亮。
 
                                                     *vimoi-lsp-keymaps*
     直接调用与映射
@@ -947,8 +995,9 @@ require("vimoi.api").format({opts})
     模板传入可写的宿主渲染 buffer，其他文件传入原 buffer。调用期间它也是当前
     buffer，已有相应 filetype 和已启用的语言服务。函数同步修改它，不保存文件，
     不直接修改 source 模板。
-    正常返回 nil 或 true 表示成功；返回 false、非 nil 的第二个结果，或抛错时，
-    报告失败。模板丢弃草稿修改；普通文件保留 formatter 自己的修改与撤销行为，
+    正常返回 nil 或 true 表示成功；返回 false 且不提供第二个结果时静默取消，
+    适用于工具已自行报告错误的情况。非 nil 的第二个结果或抛错会报告失败。
+    模板丢弃草稿修改；普通文件保留 formatter 自己的修改与撤销行为，
     不额外回滚。mode 仅控制模板写回，不影响普通文件。
     是否产生修改由最终文本决定，不由 ok 决定。
     必须在返回前完成修改，不支持异步编辑。formatter、client 筛选和超时由函数管理。
@@ -958,10 +1007,10 @@ require("vimoi.api").format({opts})
         format = {
           formatter = function(bufnr)
             local err
-            require("conform").format({ bufnr = bufnr, async = false }, function(message)
+            local ran = require("conform").format({ bufnr = bufnr, async = false }, function(message)
               err = message
             end)
-            return err == nil, err
+            return not ran or err == nil
           end,
         },
       })
@@ -983,7 +1032,7 @@ require("vimoi.api").format({opts})
     交互选择等待按键，结束后检查 source/output/上下文变化并取消过期写回。
     先执行 host，失败则停止 gotmpl；若 gotmpl 失败，已成功的 host 修改保留。
     组合成功共用一次 undo，不保存文件。有修改返回 true，无修改返回 false，
-    失败返回 nil 并通知。
+    失败或取消返回 nil；静默取消不通知。
 
     api.format 统一处理模板和普通文件，无需判断 filetype。setup 可设置： >lua
 
