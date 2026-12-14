@@ -19,6 +19,10 @@ for _, input in ipairs({
   '{"format":{"formatter":{}}}',
   '{"format":{"host":false}}',
   '{"format":{"formatter":{"provider":"conform"}}}',
+  '{"lsp":false}',
+  '{"lsp":{"definition":"picker"}}',
+  '{"lsp":{"references":true}}',
+  '{"lsp":{"hover":"select"}}',
 
   '{"files":false}',
   '{"files":{"path":"absolute"}}',

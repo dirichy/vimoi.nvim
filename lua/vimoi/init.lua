@@ -26,6 +26,14 @@ local defaults = {
     debounce = 500,
   },
   format = { gotmpl = true, formatter = false, mode = "atomic", format_on_save = false },
+  lsp = {
+    definition = "select",
+    declaration = "select",
+    type_definition = "select",
+    implementation = "select",
+    references = "quickfix",
+    document_symbol = "loclist",
+  },
   completion = {
     enabled = true,
     host = true,
@@ -94,6 +102,7 @@ M.config = vim.deepcopy(defaults)
 ---@field watch? VimoiWatchOptions
 ---@field render? { validate?: boolean, debounce?: integer }
 ---@field format? VimoiFormatConfig
+---@field lsp? table<string, "select"|"quickfix"|"loclist"> Host LSP result presentation by action.
 ---@field completion? { enabled?: boolean, host?: boolean, mask?: "hint"|boolean|fun(key: string): boolean }
 ---@field diagnostics? { enabled?: boolean, host?: boolean }
 ---@field highlight? { mode?: "injection"|"rendered"|"disabled", template_bg?: string|{ dark: string, light: string } }
@@ -126,6 +135,14 @@ M.setup = require("vimoi.core.util").once(function(opts)
     vim.validate(name .. ".enabled", config[name].enabled, "boolean")
   end
   require("vimoi.editor.format").validate(config.format)
+  vim.validate("lsp", config.lsp, "table")
+  for name, mode in pairs(config.lsp) do
+    assert(defaults.lsp[name] ~= nil, "unknown lsp action: " .. tostring(name))
+    assert(
+      mode == "select" or mode == "quickfix" or mode == "loclist",
+      "lsp." .. name .. " must be select, quickfix or loclist"
+    )
+  end
   assert(config.format.buf == nil, "format.buf is only supported per call")
   vim.validate("completion.host", config.completion.host, "boolean")
   local mask = config.completion.mask

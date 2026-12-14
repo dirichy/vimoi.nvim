@@ -63,19 +63,42 @@ local function list_results(request, name, locations, opts)
     end
   end
   local list = { items = items, title = "Vimoi " .. name, context = { bufnr = request.source, method = methods[name] } }
+  local mode = require("vimoi").config.lsp[name]
+  if opts.loclist ~= nil then
+    mode = opts.loclist and "loclist" or "quickfix"
+  end
+  local function jump(index)
+    local location, item = unique[index], items[index]
+    if location.bufnr and api.nvim_buf_get_name(location.bufnr) == "" then
+      vim.cmd("normal! m'")
+      api.nvim_win_set_buf(0, location.bufnr)
+      local row = math.min(item.lnum, api.nvim_buf_line_count(location.bufnr))
+      local line = api.nvim_buf_get_lines(location.bufnr, row - 1, row, false)[1] or ""
+      api.nvim_win_set_cursor(0, { row, math.min(item.col - 1, #line) })
+    else
+      vim.lsp.util.show_document(location, "utf-8", { focus = true, reuse_win = opts.reuse_win })
+    end
+  end
   if opts.on_list then
     opts.on_list(list)
-  elseif #items == 1 and name ~= "document_symbol" and name ~= "references" then
-    if unique[1].bufnr and api.nvim_buf_get_name(unique[1].bufnr) == "" then
-      vim.cmd("normal! m'")
-      api.nvim_win_set_buf(0, unique[1].bufnr)
-      local row = math.min(items[1].lnum, api.nvim_buf_line_count(unique[1].bufnr))
-      local line = api.nvim_buf_get_lines(unique[1].bufnr, row - 1, row, false)[1] or ""
-      api.nvim_win_set_cursor(0, { row, math.min(items[1].col - 1, #line) })
+  elseif mode == "select" then
+    if #items == 1 then
+      jump(1)
     else
-      vim.lsp.util.show_document(unique[1], "utf-8", { focus = true, reuse_win = opts.reuse_win })
+      vim.ui.select(items, {
+        prompt = list.title,
+        format_item = function(item)
+          local path = item.filename or api.nvim_buf_get_name(item.bufnr)
+          path = path ~= "" and vim.fn.fnamemodify(path, ":~:.") or "[No Name]"
+          return ("%s:%d:%d: %s"):format(path, item.lnum, item.col, vim.trim(item.text))
+        end,
+      }, function(item, index)
+        if item and index and host.current(request, true) then
+          jump(index)
+        end
+      end)
     end
-  elseif opts.loclist or name == "document_symbol" and opts.loclist == nil then
+  elseif mode == "loclist" then
     vim.fn.setloclist(request.win, {}, " ", list)
     vim.cmd.lopen()
   else

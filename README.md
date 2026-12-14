@@ -77,6 +77,8 @@ For setup that depends on server capabilities, use the [User VimoiLspAttach / Vi
 
 For automatic symbol highlighting, register `lsp.document_highlight()` on `CursorHold` after checking `textDocument/documentHighlight`, and `lsp.clear_references()` on cursor movement. Template highlighting silently skips unavailable host servers, rendered output or cursor mappings.
 
+For result presentation options, see [:help vimoi-lsp-results](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#vimoi-lsp-results).
+
 ### Formatting
 
 Use [:VimoiFormat](https://dirichy.github.io/vimoi.nvim/en/vimoi.html#%3AVimoiFormat) to arrange template-tag indentation and structure.

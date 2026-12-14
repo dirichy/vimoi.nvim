@@ -668,6 +668,14 @@ The available options and their defaults are: >lua
         mode = "atomic",
         format_on_save = false,
       },
+      lsp = {
+        definition = "select",
+        declaration = "select",
+        type_definition = "select",
+        implementation = "select",
+        references = "quickfix",
+        document_symbol = "loclist",
+      },
       completion = {
         enabled = true,
         host = true,
@@ -1023,6 +1031,26 @@ require("vimoi.lsp")
     rendered output. hover() still previews tag output; document_symbol()
     remains a whole rendered-document query. Static host code uses the host LSP.
 
+                                                    *vimoi-lsp-results*
+    setup.lsp controls result presentation for template host queries by action.
+    definition, declaration, type_definition and implementation default to
+    "select"; references defaults to "quickfix", document_symbol to "loclist".
+    Each accepts "select", "quickfix" or "loclist". Ordinary buffers keep
+    native LSP behavior; tag gd/gD and hover are unaffected.
+
+    "select" jumps directly for one result and uses vim.ui.select for multiple
+    results. Choices show mapped source paths, line/column numbers and text.
+    Canceling does not jump; a selection is ignored if the source, rendering,
+    window or cursor changed while choosing. "quickfix" and "loclist" always
+    open the chosen list, including for one result. For example: >lua
+    require("vimoi").setup({
+      lsp = { definition = "quickfix", references = "select" },
+    })
+<
+    Per-call on_list has highest priority and receives { items, title, context }.
+    Otherwise, explicit loclist = true forces the location list; false forces
+    quickfix. When neither is provided, the setup.lsp action setting applies.
+
                                          *vimoi.lsp.definition()*
                                          *vimoi.lsp.declaration()*
                                          *vimoi.lsp.type_definition()*
@@ -1030,15 +1058,15 @@ require("vimoi.lsp")
     definition(opts), declaration(opts),
     type_definition(opts), implementation(opts)
     opts supports on_list, loclist and reuse_win, like
-    `vim.lsp.buf.definition()`. One location jumps directly; multiple
-    locations use quickfix, or the window's location list when loclist = true.
+    `vim.lsp.buf.definition()`. By default one location jumps directly;
+    multiple locations use vim.ui.select. See |vimoi-lsp-results| for overrides.
     on_list receives { items, title, context }.
 
                                          *vimoi.lsp.references()*
     references(context, opts)
     context uses includeDeclaration, defaulting to true when omitted. opts
-    supports on_list and loclist, like `vim.lsp.buf.references()`. Even one
-    reference opens the results list.
+    supports on_list and loclist, like `vim.lsp.buf.references()`. Defaults to
+    quickfix, even for one reference; setup.lsp.references can override this.
 
                                          *vimoi.lsp.document_symbol()*
     document_symbol(opts)

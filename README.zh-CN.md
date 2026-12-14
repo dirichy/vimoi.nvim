@@ -176,6 +176,8 @@ vim.api.nvim_create_autocmd("FileType", {
 
 自动符号高亮可在确认支持 `textDocument/documentHighlight` 后，为 `CursorHold` 注册 `lsp.document_highlight()`，移动光标时调用 `lsp.clear_references()`。模板高亮在宿主服务、渲染结果或光标映射不可用时静默跳过。
 
+结果展示配置见 [:help vimoi-lsp-results](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#vimoi-lsp-results)。
+
 ### 格式化
 
 [:VimoiFormat](https://dirichy.github.io/vimoi.nvim/zh/vimoi.html#%3AVimoiFormat) 默认整理模板标签的缩进和结构。

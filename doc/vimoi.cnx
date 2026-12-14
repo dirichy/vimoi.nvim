@@ -526,6 +526,14 @@ LSP 目标查找、补全路径提示以及 gf 的“优先找 source”探测�
         mode = "atomic",
         format_on_save = false,
       },
+      lsp = {
+        definition = "select",
+        declaration = "select",
+        type_definition = "select",
+        implementation = "select",
+        references = "quickfix",
+        document_symbol = "loclist",
+      },
       completion = {
         enabled = true,
         host = true,
@@ -815,19 +823,37 @@ require("vimoi.lsp")
     其他按位置查询的操作跳过 tag，不查询渲染输出。hover() 仍预览 tag 输出；
     document_symbol() 仍查询完整渲染文档。静态宿主代码继续使用宿主 LSP。
 
+                                                    *vimoi-lsp-results*
+    setup.lsp 按操作控制模板宿主查询的结果展示。definition、declaration、
+    type_definition、implementation 默认 "select"；references 默认 "quickfix"，
+    document_symbol 默认 "loclist"。每项可选 "select"、"quickfix" 或 "loclist"。
+    普通 buffer 沿用原生 LSP 行为；tag 内的 gd/gD 和 hover 不受此配置影响。
+
+    "select" 在单结果时直接跳转，多结果时调用 vim.ui.select。选项展示映射后的源码
+    路径、行列号和文本。取消不跳转；选择期间源码、渲染、窗口或光标变化会使选择失效。
+    "quickfix" 和 "loclist" 始终打开对应列表，包括只有一个结果时。例如： >lua
+    require("vimoi").setup({
+      lsp = { definition = "quickfix", references = "select" },
+    })
+<
+    单次调用的 on_list 优先级最高，接收 { items, title, context }。
+    其次，显式 loclist = true 强制使用位置列表，false 强制使用 quickfix。
+    两者均未指定时才使用 setup.lsp 对应操作的配置。
+
                                          *vimoi.lsp.definition()*
                                          *vimoi.lsp.declaration()*
                                          *vimoi.lsp.type_definition()*
                                          *vimoi.lsp.implementation()*
     definition(opts)、declaration(opts)、type_definition(opts)、implementation(opts)
-    opts 支持原生 on_list、loclist 和 reuse_win。单个位置直接跳转，多个位置使用
-    quickfix，loclist = true 时使用当前窗口的位置列表。
+    opts 支持原生 on_list、loclist 和 reuse_win。默认单个位置直接跳转，多个位置使用
+    vim.ui.select；覆盖方式见 |vimoi-lsp-results|。
     on_list 接收 { items, title, context }。
 
                                          *vimoi.lsp.references()*
     references(context, opts)
     context 使用 includeDeclaration，省略时默认 true。opts 支持 on_list 和 loclist，
-    与 `vim.lsp.buf.references()` 一致。只有一个引用时也打开结果列表。
+    与 `vim.lsp.buf.references()` 一致。默认即使只有一个引用也打开 quickfix，
+    可通过 setup.lsp.references 覆盖。
 
                                          *vimoi.lsp.document_symbol()*
     document_symbol(opts)
